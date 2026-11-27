@@ -1,6 +1,7 @@
 @import "../styles/tokens.css";
 @import "../styles/engraving.css";
 @import "../styles/release-engine.css";
+@import "../styles/acts.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

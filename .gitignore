@@ -58,3 +58,7 @@ skills-lock.json
 
 # Local-only video project and renders
 /remotion/
+
+# local build dirs from QA runs
+.next-local/
+.next-qa/
