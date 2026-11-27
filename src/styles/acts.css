@@ -50,3 +50,16 @@ html.acts-on .engraving-footer { position: relative; z-index: 1; background: rgb
 /* word masks */
 .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .1em; margin-bottom: -.1em; }
 .wi { display: inline-block; will-change: transform; }
+
+/* token contract address: copy chip in the hero */
+.copy-ca { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 20px 0 4px; }
+.copy-ca-label { color: var(--ice-85); }
+.copy-ca-button { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; max-width: 100%;
+  border: 1px solid var(--ice-50); background: rgb(var(--navy-rgb) / .55); color: var(--ice); cursor: pointer; transition: background .2s ease, border-color .2s ease; }
+.copy-ca-button:hover { background: rgb(var(--navy-rgb) / .85); border-color: var(--ice); }
+.copy-ca-button code { font: 400 12px/1 var(--font-mono), monospace; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.copy-ca-state { color: var(--ice-85); min-width: 6ch; }
+.copy-ca-link { color: var(--ice); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 520px) { .copy-ca-button { width: 100%; } .copy-ca-button code { flex: 1; } }
+/* narrow screens: the copy column covers the world, so blue sections dim it for legibility */
+@media (max-width: 1023px) { .act [data-tone="electric"], .act [data-pin-stage] > section[data-tone="electric"] { background: rgb(var(--electric-rgb) / .74); } }

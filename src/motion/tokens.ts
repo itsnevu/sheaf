@@ -25,7 +25,7 @@ export interface ActDef {
   fx: Fx;
 }
 
-const TEXT = ".eyebrow, .lede, .hero-meta, .button-row, .section-intro > p, .micro";
+const TEXT = ".eyebrow, .lede, .hero-meta, .hero-ca, .button-row, .section-intro > p, .micro";
 
 export const ACTS: ActDef[] = [
   { id: "hero", sections: ["hero"], fx: "dissolve", pin: { section: "hero", vh: 180, words: "h1", items: TEXT } },

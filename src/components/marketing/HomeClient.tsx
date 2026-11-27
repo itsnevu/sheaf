@@ -16,6 +16,7 @@ import TrustScore from "./TrustScore";
 import DeploymentReference from "./DeploymentReference";
 import {Section,Eyebrow,RevealGroup} from "./Section";
 import {ScrollWorld,Act,Pin} from "./ScrollActs";
+import CopyCA from "./CopyCA";
 
 const FEATURES=[
  ['Linear vesting','Tokens vest linearly from start to end. Nothing before the cliff, everything after the end.','RaqioVault.sol'],
@@ -31,7 +32,7 @@ export default function HomeClient(){return <>
 <Act id="hero"><Pin section="hero"> <section className="electric-hero" data-tone="electric" id="hero">
   <div className="container-site hero-grid">
    <div className="hero-illustration"><EngravingArt interactive/></div>
-   <div className="hero-copy"><Eyebrow><span className="status-dot"/> ELYSIUM MAINNET / CHAIN 99901</Eyebrow><h1 className="display-xl">TOKEN VESTING.<br/><span>FOR ELYSIUM.</span></h1><p className="lede">Token and LP locks, cliff vesting streams, and Merkle airdrops. Three contracts deployed on mainnet. Recipients claim as tokens vest. Fully on-chain on <Link href="/docs" className="link">Elysium L2</Link>.</p><div className="button-row"><Link href="/sign-in" className="btn btn-primary">↗ Start building</Link><Link href="/docs" className="btn btn-secondary">Read the docs</Link></div><p className="hero-meta micro">ON-CHAIN / LINEAR RELEASE / BUILT FOR TEAMS</p></div>
+   <div className="hero-copy"><Eyebrow><span className="status-dot"/> ELYSIUM MAINNET / CHAIN 99901</Eyebrow><h1 className="display-xl">TOKEN VESTING.<br/><span>FOR ELYSIUM.</span></h1><p className="lede">Token and LP locks, cliff vesting streams, and Merkle airdrops. Three contracts deployed on mainnet. Recipients claim as tokens vest. Fully on-chain on <Link href="/docs" className="link">Elysium L2</Link>.</p><div className="button-row"><Link href="/sign-in" className="btn btn-primary">↗ Start building</Link><Link href="/docs" className="btn btn-secondary">Read the docs</Link></div><CopyCA className="hero-ca"/><p className="hero-meta micro">ON-CHAIN / LINEAR RELEASE / BUILT FOR TEAMS</p></div>
   </div>
   <div className="container-site hero-baseline"><p className="micro">VALUE, RELEASED IN TIME.</p><p className="micro">MAINNET / REAL ASSETS / VERIFY BEFORE SIGNING</p><a href="#showcase" className="micro">SCROLL TO EXPLORE ↓</a></div>
  </section></Pin></Act>
