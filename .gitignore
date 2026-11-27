@@ -62,3 +62,7 @@ skills-lock.json
 # local build dirs from QA runs
 .next-local/
 .next-qa/
+
+# local content drafts (not shipped)
+docs/content/assets/raqio-same-allocation-*
+docs/content/assets/raqio-two-offers-*
