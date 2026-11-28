@@ -38,6 +38,8 @@ export function Rings({ health, label = true }: { health: number; inner?: number
     let full = 0, dpr = 1, risk = 0, shatter = 0, R = 1;
     let glyphs: Glyph[] = [];
     let shardDir: (readonly [number, number])[] = [];
+    // cursor in canvas space, eased so the effect glides after the pointer
+    let mx = -1e4, my = -1e4, sx = -1e4, sy = -1e4;
 
     // base layout, recomputed only when health or size changes
     const build = () => {
@@ -144,6 +146,8 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       ctx.lineCap = "round";
       const thin = new Path2D();
       const bold = new Path2D();
+      sx += (mx - sx) * 0.2;
+      sy += (my - sy) * 0.2;
       const speed = 1.6 + 2.6 * risk; // the pulse quickens as liquidation nears
       for (const g of glyphs) {
         const pulse = 0.5 + 0.5 * Math.sin(g.dist * 0.035 - t * speed);
@@ -169,6 +173,17 @@ export function Rings({ health, label = true }: { health: number; inner?: number
           y += Math.sin(g.ang) * out + Math.cos(t * 1.2 + g.ph) * shatter * R * 0.04;
           r *= 1 - 0.7 * cycle;
           if (r < 0.4) continue;
+        }
+        // cursor: glyphs part around the pointer like a ripple and swell at its edge
+        const cdx = x - sx, cdy = y - sy;
+        const cd2 = cdx * cdx + cdy * cdy;
+        if (cd2 < 12000) {
+          const cd = Math.sqrt(cd2) || 1;
+          const f = Math.exp(-cd2 / 3200);
+          const ripple = 0.5 + 0.5 * Math.sin(cd * 0.12 - t * 6);
+          x += (cdx / cd) * f * (16 + 6 * ripple);
+          y += (cdy / cd) * f * (16 + 6 * ripple);
+          r *= 1 + 0.9 * f;
         }
         const p = g.bold ? bold : thin;
         p.moveTo(x - r, y - r);
@@ -210,6 +225,15 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       else stop();
     });
     io.observe(el);
+    const onMove = (e: PointerEvent) => {
+      const b = c.getBoundingClientRect();
+      mx = e.clientX - b.left;
+      my = e.clientY - b.top;
+      if (sx < -1e3) { sx = mx; sy = my; }
+    };
+    const onLeave = () => { mx = my = sx = sy = -1e4; };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
     const onVis = () => (document.hidden ? stop() : start());
     document.addEventListener("visibilitychange", onVis);
     return () => {
@@ -217,6 +241,8 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       ro.disconnect();
       io.disconnect();
       document.removeEventListener("visibilitychange", onVis);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
     };
   }, [health]);
 
