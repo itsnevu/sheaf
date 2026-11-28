@@ -47,12 +47,12 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="section wrap rule-top" aria-labelledby="demo-h">
+        <section className="section wrap" aria-labelledby="demo-h">
           <h2 id="demo-h" className="sr-only">Live demo</h2>
           <Demo />
         </section>
 
-        <section className="section wrap rule-top" aria-labelledby="steps-h">
+        <section className="section wrap" aria-labelledby="steps-h">
           <h2 id="steps-h" data-calm data-parallax="0.06">Three steps.</h2>
           <div className="steps3" data-calm>
             <Plate img="/engravings/column.svg" alt="A fluted column on a stepped base">
@@ -73,7 +73,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="section wrap rule-top" aria-labelledby="ladder-h">
+        <section className="section wrap" aria-labelledby="ladder-h">
           <div className="split">
             <div>
               <h2 id="ladder-h" data-calm data-parallax="0.06">The action ladder.</h2>
@@ -84,7 +84,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="section wrap rule-top" aria-labelledby="true-h">
+        <section className="section wrap" aria-labelledby="true-h">
           <h2 id="true-h" data-calm data-parallax="0.06">What stays true.</h2>
           <div className="gallery" data-calm>
             <Plate img="/engravings/shield.svg" alt="A shield with a central boss">
@@ -106,7 +106,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="section wrap rule-top" aria-labelledby="limits-h">
+        <section className="section wrap" aria-labelledby="limits-h">
           <h2 id="limits-h" data-calm data-parallax="0.06">Honest limits.</h2>
             <div className="limits" data-calm>
               <p><b>No promise of profit.</b> Vexlon reduces exposure on your terms. Trimming and hedging cost money, and a position you trimmed can still lose.</p>
@@ -135,7 +135,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="wrap foot rule-top layer">
+      <footer className="wrap foot layer">
         <span className="brand">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-mark.webp" alt="" width={28} height={28} />
