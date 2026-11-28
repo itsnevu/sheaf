@@ -65,8 +65,8 @@ button:disabled { cursor: not-allowed; border-style: dashed; background: transpa
 .rule-top { border-top: 1.5px solid var(--ink); }
 
 /* hero: full-bleed band, waves behind, copy left, mark right */
-.top-nav { position: absolute; left: 0; right: 0; top: 0; }
-.top-nav .brand, .top-nav a.link { background: var(--cream); padding: 4px 10px; border-radius: 999px; }
+.top-nav { position: fixed; left: 0; right: 0; top: 0; background: var(--cream); border-bottom: 1px solid var(--ink); }
+.top-nav .wrap { min-height: 64px; }
 .top-nav .pill.outline { background: var(--cream); }
 .hero-band { position: relative; border-bottom: 1.5px solid var(--ink); min-height: min(100svh, 920px); display: flex; align-items: center; }
 .hero { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .8fr); gap: 40px; align-items: center; padding-block: 120px 80px; width: 100%; }

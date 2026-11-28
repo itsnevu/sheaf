@@ -14,7 +14,7 @@ const CELL_MOBILE = 13;
 const DEPTH = 0.5; // field scroll speed relative to the page
 const RADIUS = 170;
 const RIPPLE_MS = 1200;
-const CALM_EDGE = 36;
+const CALM_EDGE = 90;
 const BUCKETS = 5;
 
 export function GlyphField() {
@@ -57,14 +57,19 @@ export function GlyphField() {
       }
     };
 
+    // soft elliptical quiet zone around each calm element: no box edges, glyphs only
+    // shrink (never vanish), fading back over a long organic falloff
     const calmFactor = (x: number, y: number) => {
       let f = 1;
       for (const k of calm) {
-        const dx = Math.max(k.l - x, 0, x - k.r);
-        const dy = Math.max(k.t - y, 0, y - k.b);
-        if (dx > CALM_EDGE || dy > CALM_EDGE) continue;
-        const g = Math.min(1, Math.sqrt(dx * dx + dy * dy) / CALM_EDGE);
-        f = Math.min(f, g * g * (3 - 2 * g));
+        const cx = (k.l + k.r) / 2, cy = (k.t + k.b) / 2;
+        const rx = (k.r - k.l) / 2 + CALM_EDGE, ry = (k.b - k.t) / 2 + CALM_EDGE;
+        const nx = (x - cx) / rx, ny = (y - cy) / ry;
+        const d = Math.sqrt(nx * nx + ny * ny);
+        if (d >= 1.25) continue;
+        const g = Math.min(1, Math.max(0, (d - 0.55) / 0.7));
+        const s = g * g * (3 - 2 * g);
+        f = Math.min(f, 0.32 + 0.68 * s);
       }
       return f;
     };
