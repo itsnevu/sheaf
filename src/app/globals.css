@@ -16,8 +16,8 @@ a:hover { text-decoration-thickness: 2px; }
 ::selection { background: var(--ink); color: var(--cream); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: var(--r); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip { position: absolute; left: 16px; top: -48px; background: var(--ink); color: var(--cream); padding: 8px 14px; border-radius: 999px; z-index: 50; }
-.skip:focus { top: 12px; }
+.skip { position: fixed; left: 16px; top: 12px; background: var(--ink); color: var(--cream); padding: 8px 14px; border-radius: 999px; z-index: 50; transform: translateY(-300%); opacity: 0; pointer-events: none; }
+.skip:focus-visible { transform: none; opacity: 1; pointer-events: auto; }
 
 /* dot textures (SVG patterns, no gradients). Density = danger. */
 .dots-1 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Ccircle cx='6' cy='6' r='0.9' fill='%230b0e14'/%3E%3C/svg%3E"); }
