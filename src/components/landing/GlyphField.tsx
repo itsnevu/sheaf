@@ -201,7 +201,6 @@ export function GlyphField() {
           const s = 0.9 + e * cell * 0.3;
           const p = paths[Math.min(BUCKETS - 1, Math.floor(e * BUCKETS))];
           // about one in eight cells wear a /, \, + or # instead of an x; the picks stay fixed (no flicker)
-          // time so the field never reads as a rigid grid
           const pr = row0 + ri;
           const h0 = Math.sin(ci * 12.9898 + pr * 78.233) * 43758.5453;
           const seed = h0 - Math.floor(h0);
