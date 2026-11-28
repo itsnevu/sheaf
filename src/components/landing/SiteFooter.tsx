@@ -64,7 +64,6 @@ export function SiteFooter() {
       sx += (mx - sx) * 0.18;
       sy += (my - sy) * 0.18;
       const t = now * 0.0006;
-      const dots = new Path2D();
       const thin = new Path2D();
       const bold = new Path2D();
       for (let ry = 0; ry < rows; ry++) {
@@ -77,10 +76,7 @@ export function SiteFooter() {
           if (d2 < 40000) v += 0.45 * Math.exp(-d2 / 9000) * (0.4 + mask[i]);
           if (v > 1) v = 1;
           const e = (cur[i] += (v - cur[i]) * (still ? 1 : 0.16));
-          if (e < 0.12) {
-            dots.rect(x - 0.5, y - 0.5, 1, 1);
-            continue;
-          }
+          if (e < 0.12) continue; // nothing outside the letters, so the word has no box around it
           const s = 0.8 + e * cell * 0.4;
           const p = e > 0.6 ? bold : thin;
           p.moveTo(x - s, y - s);
@@ -89,7 +85,6 @@ export function SiteFooter() {
           p.lineTo(x - s, y + s);
         }
       }
-      ctx.fill(dots);
       ctx.lineWidth = 0.9;
       ctx.stroke(thin);
       ctx.lineWidth = 1.6;
