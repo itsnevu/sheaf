@@ -2,6 +2,7 @@ import Link from "next/link";
 import { WaveField } from "@/components/landing/WaveField";
 import { Demo } from "@/components/landing/Demo";
 import { Ladder } from "@/components/landing/Ladder";
+import { Plate } from "@/components/landing/Plate";
 
 const GITHUB = process.env.NEXT_PUBLIC_GITHUB_URL ?? "https://github.com/itsnevu/sheaf";
 const DOCS = process.env.NEXT_PUBLIC_DOCS_URL ?? `${GITHUB}/blob/vexlon/README.md`;
@@ -49,40 +50,67 @@ export default function Landing() {
 
         <section className="section wrap rule-top" aria-labelledby="steps-h">
           <h2 id="steps-h">Three steps.</h2>
-          <div className="grid3">
-            <article className="card" data-dotform tabIndex={0}>
+          <div className="steps3">
+            <Plate img="/engravings/column.svg" alt="A fluted column on a stepped base">
               <div className="step-n">1</div>
               <h3>Set rules</h3>
               <p>Pick the distance to liquidation where each action starts, and how big and how far apart each slice is.</p>
-            </article>
-            <article className="card" data-dotform tabIndex={0}>
+            </Plate>
+            <Plate img="/engravings/arch.svg" alt="A stone arch held by its keystone">
               <div className="step-n">2</div>
               <h3>Arm</h3>
               <p>Lock it. Tightening applies at once; loosening waits ten minutes, so you won&apos;t rewrite your own rules in a panic.</p>
-            </article>
-            <article className="card" data-dotform tabIndex={0}>
+            </Plate>
+            <Plate img="/engravings/scales.svg" alt="A balance scale weighing coins against a contract">
               <div className="step-n">3</div>
               <h3>It acts</h3>
               <p>A keeper triggers one paced slice at a time on your own account, only when your rule says so.</p>
-            </article>
+            </Plate>
           </div>
         </section>
 
         <section className="section wrap rule-top" aria-labelledby="ladder-h">
-          <h2 id="ladder-h">The action ladder.</h2>
-          <p className="lead">Four rungs, lightest first. Each one only fires at its own distance and clears again past a tolerance band.</p>
-          <Ladder />
+          <div className="split">
+            <div>
+              <h2 id="ladder-h">The action ladder.</h2>
+              <p className="lead">Four rungs, lightest first. Each one only fires at its own distance and clears again past a tolerance band.</p>
+              <Ladder />
+            </div>
+            <Plate img="/engravings/stair.svg" alt="Four stone steps rising to a plinth" wide />
+          </div>
+        </section>
+
+        <section className="section wrap rule-top" aria-labelledby="true-h">
+          <h2 id="true-h">What stays true.</h2>
+          <div className="gallery">
+            <Plate img="/engravings/shield.svg" alt="A shield with a central boss">
+              <h3>Trade-only agent</h3>
+              <p>HyperCore itself stops the agent from withdrawing or transferring. Revoke it with one action.</p>
+            </Plate>
+            <Plate img="/engravings/hourglass.svg" alt="An hourglass with sand running">
+              <h3>Ten minute cooldown</h3>
+              <p>Loosening a locked rule waits. Tightening never does. Flatten never waits.</p>
+            </Plate>
+            <Plate img="/engravings/urn.svg" alt="A stone urn with laurel sprigs">
+              <h3>Your funds stay put</h3>
+              <p>No vault, no pool. Margin never leaves your own HyperCore account.</p>
+            </Plate>
+            <Plate img="/engravings/wreath.svg" alt="A laurel wreath tied with a ribbon">
+              <h3>Proof on-chain</h3>
+              <p>Every action carries the hash of the rule that allowed it.</p>
+            </Plate>
+          </div>
         </section>
 
         <section className="section wrap rule-top" aria-labelledby="limits-h">
           <h2 id="limits-h">Honest limits.</h2>
-          <div className="limits">
-            <p><b>No promise of profit.</b> Vexlon reduces exposure on your terms. Trimming and hedging cost money, and a position you trimmed can still lose.</p>
-            <p><b>You can still be liquidated.</b> If price gaps through your thresholds faster than slices can run, Hyperliquid's own liquidation engine can reach you first.</p>
-            <p><b>Hedging needs spare margin.</b> A hedge opens a new position. If your account has no free margin, the hedge is blocked and you are told why.</p>
-            <p><b>Keepers can get orders wrong.</b> A keeper can be late, absent, or fill at a worse price within your slippage bound. It cannot act outside your rule or move your funds.</p>
-            <p><b>Every action has a fee.</b> A small USDC fee per executed action, paid from a balance you prefund and can withdraw at any time.</p>
-          </div>
+            <div className="limits">
+              <p><b>No promise of profit.</b> Vexlon reduces exposure on your terms. Trimming and hedging cost money, and a position you trimmed can still lose.</p>
+              <p><b>You can still be liquidated.</b> If price gaps through your thresholds faster than slices can run, Hyperliquid&apos;s own liquidation engine can reach you first.</p>
+              <p><b>Hedging needs spare margin.</b> A hedge opens a new position. If your account has no free margin, the hedge is blocked and you are told why.</p>
+              <p><b>Keepers can get orders wrong.</b> A keeper can be late, absent, or fill at a worse price within your slippage bound. It cannot act outside your rule or move your funds.</p>
+              <p><b>Every action has a fee.</b> A small USDC fee per executed action, paid from a balance you prefund and can withdraw at any time.</p>
+            </div>
         </section>
 
         <section className="section wrap" aria-label="Built with">
