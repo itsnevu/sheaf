@@ -200,28 +200,28 @@ export function GlyphField() {
           }
           const s = 0.9 + e * cell * 0.3;
           const p = paths[Math.min(BUCKETS - 1, Math.floor(e * BUCKETS))];
-          // about four in ten cells wear a /, \, + or # instead of an x, and the picks drift slowly over
+          // about one in eight cells wear a /, \, + or # instead of an x, and the picks drift slowly over
           // time so the field never reads as a rigid grid
           const pr = row0 + ri;
           const h0 = Math.sin(ci * 12.9898 + pr * 78.233) * 43758.5453;
           const seed = h0 - Math.floor(h0);
           const h1 = Math.sin((ci * 7.13 + pr * 3.71) + Math.floor(now * 0.00012 + seed * 9)) * 24634.6345;
           const pick = h1 - Math.floor(h1);
-          if (pick < 0.16) {
+          if (pick < 0.05) {
             // "/"
             p.moveTo(x - s * 0.8, y + s);
             p.lineTo(x + s * 0.8, y - s);
-          } else if (pick < 0.24) {
+          } else if (pick < 0.08) {
             // "\\"
             p.moveTo(x - s * 0.8, y - s);
             p.lineTo(x + s * 0.8, y + s);
-          } else if (pick < 0.31) {
+          } else if (pick < 0.10) {
             // "+"
             p.moveTo(x - s, y);
             p.lineTo(x + s, y);
             p.moveTo(x, y - s);
             p.lineTo(x, y + s);
-          } else if (pick < 0.42) {
+          } else if (pick < 0.12) {
             // "#"
             const q = s * 0.5;
             p.moveTo(x - q, y - s);
