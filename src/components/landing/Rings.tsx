@@ -1,16 +1,29 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { ELYSIUM_MARK } from "@/lib/elysiumMark";
 
-// The Elysium mark (a circle of stacked chevrons) rendered as a halftone of ink x glyphs.
-// The outer circle is the liquidation line and is always the densest band. As health drops
-// the glyphs grow and pack tighter, so danger reads as density, never as colour. Drawn only
-// when inputs or size change, and not while off screen.
+// The Elysium mark (a circle of stacked chevrons) drawn in ink x glyphs, always moving.
+// Healthy: the mark is whole and a pulse travels out from its centre. As health drops the
+// glyphs pack tighter; past roughly half way the mark cracks along jagged lines, the shards
+// fly apart and keep drifting outward, glyphs shake and debris scatters far beyond the
+// circle. The canvas is larger than its box so nothing is clipped. Danger reads as density
+// and disorder, never colour. Reduced motion: one still frame.
 
 const INK = "#0b0e14";
-// Elysium logomark, viewBox 0 0 364 364, even-odd fill (from the official asset)
-const ELYSIUM =
-  "M364 182c0 100.516-81.484 182-182 182S0 282.516 0 182 81.484 0 182 0s182 81.484 182 182M181.878 14.911 81.105 73.093l34.443 19.885 66.33-38.295 66.013 38.112 34.443-19.886zm-.158 56.544-51.506 29.737 11.992 6.924 39.513-22.814 39.795 22.976 11.992-6.924zm-19.18 48.399-7.652-4.417 26.832-15.491 27.112 15.653-8.015 4.617-19.472-11.225zM59.56 70.331l-5.94 3.43c-14.761 17.03-26.19 37.029-33.271 58.98l39.212-22.639 60.864 35.14 34.446-19.884zm0 56.546-44.277 25.564q-.3 1.542-.57 3.094l9.601 5.539 35.246-20.349 34.353 19.833 11.934-6.958zm0 38.433 13.057 7.538 8.606-4.973-21.662-12.507-22.565 13.028 8.608 4.972zm244.88-94.98 5.941 3.43c14.761 17.032 26.19 37.03 33.271 58.981l-39.212-22.639-60.864 35.14-34.446-19.884zm0 56.547 44.278 25.564q.299 1.542.57 3.094l-9.602 5.539-35.245-20.349-34.353 19.833-11.934-6.958zm0 38.433-13.056 7.538-8.606-4.973 21.662-12.507 22.565 13.028-8.608 4.972zm-123.074-46.385L76.899 179.239l34.443 19.886 70.024-40.428 70.587 40.754 34.502-19.852zm.016 56.544-55.506 32.046 11.992 6.924 43.513-25.122 44.032 25.421 12.008-6.915zm0 28.491-30.832 17.801 8.61 4.971 22.222-12.83 22.712 13.113 8.621-4.965zm170.426-17.911.014-2.194c0-6.848-.405-13.6-1.193-20.236l-27.052 15.619 27.864 16.084q.308-4.604.367-9.273m-339.616 0-.014-2.194c0-6.848.405-13.601 1.193-20.236l27.052 15.619-27.864 16.084a172 172 0 0 1-.367-9.273m9.11 53.94 37.356-21.567 64.595 37.294 34.438-19.889-99.033-57.177-45.327 26.17a169 169 0 0 0 7.972 35.169m37.373-4.795-32.008 18.479a169 169 0 0 0 5.26 10.812l26.747-15.443 38.062 21.975 11.993-6.924zm0 28.491L38.29 275.454a170 170 0 0 0 4.789 7.177l15.595-9.004 16.768 9.681 8.61-4.97zm284.023-23.696-37.356-21.567-64.594 37.294-34.438-19.889 99.032-57.177 45.328 26.17a169 169 0 0 1-7.972 35.169m-37.372-4.795 32.007 18.479a169 169 0 0 1-5.259 10.812l-26.747-15.443-38.062 21.975-11.994-6.924zm0 28.491 20.384 11.769a170 170 0 0 1-4.789 7.177l-15.595-9.004-16.768 9.681-8.611-4.97zm-123.96-32.663-121.92 70.391a170.7 170.7 0 0 0 28.063 23.569l93.857-54.188 94.537 54.581a170.7 170.7 0 0 0 28.198-23.491zm.016 56.544-79.645 45.983a169 169 0 0 0 13.057 6.31l66.587-38.445 67.117 38.749c4.476-1.907 8.854-4 13.123-6.271zm0 28.491-51.209 29.565a169 169 0 0 0 11.582 3.257l39.627-22.88 39.99 23.09a169 169 0 0 0 11.657-3.213z";
+const BLEED = 1.8; // canvas size relative to the box, room for the spread
+
+type Glyph = {
+  x: number;
+  y: number;
+  r: number;
+  bold: boolean;
+  ph: number;
+  dist: number;
+  ang: number;
+  shard: number;
+  debris: number;
+};
 
 export function Rings({ health, label = true }: { health: number; inner?: number; label?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
@@ -20,28 +33,29 @@ export function Rings({ health, label = true }: { health: number; inner?: number
     const el = box.current, c = cv.current;
     const ctx = c?.getContext("2d");
     if (!el || !c || !ctx) return;
-    let onScreen = true;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let onScreen = true, running = false, raf = 0;
+    let full = 0, dpr = 1, risk = 0, shatter = 0, R = 1;
+    let glyphs: Glyph[] = [];
+    let shardDir: (readonly [number, number])[] = [];
 
-    const draw = () => {
-      if (!onScreen) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const size = Math.min(el.clientWidth, el.clientHeight || el.clientWidth); // always a true circle
-      c.width = Math.round(size * dpr);
-      c.height = Math.round(size * dpr);
-      c.style.width = `${size}px`;
-      c.style.height = `${size}px`;
-      c.style.left = `${(el.clientWidth - size) / 2}px`;
-      c.style.top = `${((el.clientHeight || size) - size) / 2}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, size, size);
+    // base layout, recomputed only when health or size changes
+    const build = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const base = Math.min(el.clientWidth, el.clientHeight || el.clientWidth); // always a true circle
+      full = Math.round(base * BLEED);
+      c.width = Math.round(full * dpr);
+      c.height = Math.round(full * dpr);
+      c.style.width = `${full}px`;
+      c.style.height = `${full}px`;
+      c.style.left = `${(el.clientWidth - full) / 2}px`;
+      c.style.top = `${((el.clientHeight || base) - full) / 2}px`;
 
       const hp = Math.max(0.05, Math.min(1, health / 100));
-      const risk = 1 - hp; // 0 calm .. 1 critical
-      const gap = 7 - 2 * risk; // x glyphs need a little more room than dots // dots pack tighter as risk grows
-      const pad = size * 0.14; // room for shards to spread without clipping
-      const s = size - pad * 2;
-
-      // rasterise the mark once at dot-grid resolution
+      risk = 1 - hp; // 0 calm .. 1 critical
+      const gap = 7 - 2 * risk; // glyphs pack tighter as risk grows
+      const s = base * 0.9; // the mark itself
+      const off = (full - s) / 2;
       const n = Math.ceil(s / gap);
       const m = document.createElement("canvas");
       m.width = n;
@@ -49,66 +63,116 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       const mc = m.getContext("2d")!;
       mc.scale(n / 364, n / 364);
       mc.fillStyle = "#000";
-      mc.fill(new Path2D(ELYSIUM), "evenodd");
+      mc.fill(new Path2D(ELYSIUM_MARK), "evenodd");
       const px = mc.getImageData(0, 0, n, n).data;
 
-      ctx.strokeStyle = INK;
-      ctx.lineCap = "round";
-      const thin = new Path2D();
-      const bold = new Path2D();
-      const cx = size / 2, cy = size / 2, R = s / 2;
-      // shatter: from ~55% risk the mark cracks into shards that drift apart
-      const k0 = Math.min(1, Math.max(0, (risk - 0.5) / 0.45));
-      const shatter = k0 * k0 * (3 - 2 * k0);
-      const SHARDS = 7;
-      const ox = cx + R * 0.12, oy = cy - R * 0.08; // crack origin, off centre
-      const shardDir = Array.from({ length: SHARDS }, (_, k) => {
+      const cx = full / 2, cy = full / 2;
+      R = s / 2;
+      const k0 = Math.min(1, Math.max(0, (risk - 0.45) / 0.45));
+      shatter = k0 * k0 * (3 - 2 * k0);
+      const SHARDS = 8;
+      const ox = cx + R * 0.1, oy = cy - R * 0.06; // crack origin, off centre
+      shardDir = Array.from({ length: SHARDS }, (_, k) => {
         const mid = ((k + 0.5) / SHARDS) * Math.PI * 2 - Math.PI;
-        const push = 0.55 + 0.45 * Math.abs(Math.sin(k * 12.9898) * 43758.5453 % 1);
+        const h = Math.sin(k * 12.9898) * 43758.5453;
+        const push = 0.6 + 0.4 * (h - Math.floor(h));
         return [Math.cos(mid) * push, Math.sin(mid) * push] as const;
       });
+
+      glyphs = [];
       for (let j = 0; j < n; j++) {
         for (let i = 0; i < n; i++) {
           const a = px[(j * n + i) * 4 + 3] / 255;
           if (a < 0.35) continue;
-          const x = pad + (i + 0.5) * gap + ((j % 2) * gap) / 2;
-          const y = pad + (j + 0.5) * gap;
+          const x = off + (i + 0.5) * gap + ((j % 2) * gap) / 2;
+          const y = off + (j + 0.5) * gap;
           const rr = Math.hypot(x - cx, y - cy) / R; // 1 at the liquidation circle
-          let gx = x, gy = y;
+          const h1 = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+          const h2 = Math.sin(i * 269.5 + j * 183.3) * 43758.5453;
+          const r1 = h1 - Math.floor(h1), r2 = h2 - Math.floor(h2);
+          const dist = Math.hypot(x - ox, y - oy);
+          let gx = x, gy = y, shard = -1, debris = 0;
+          let ang = Math.atan2(y - oy, x - ox);
           if (shatter > 0) {
-            const ddx = x - ox, ddy = y - oy;
-            const dist = Math.hypot(ddx, ddy);
             // jagged crack lines: the sector boundary wobbles with distance
-            const ang = Math.atan2(ddy, ddx) + 0.22 * Math.sin(dist * 0.06) + 0.1 * Math.sin(dist * 0.17);
-            const f = ((ang + Math.PI) / (Math.PI * 2)) * SHARDS;
+            const wob = ang + 0.25 * Math.sin(dist * 0.06) + 0.12 * Math.sin(dist * 0.17);
+            const f = ((wob + Math.PI) / (Math.PI * 2)) * SHARDS;
             const k = ((Math.floor(f) % SHARDS) + SHARDS) % SHARDS;
             const edge = Math.min(f - Math.floor(f), 1 - (f - Math.floor(f)));
-            if (edge < 0.05 + 0.1 * shatter && dist > R * 0.05) continue; // the crack opens
-            const move = shatter * R * (0.05 + 0.14 * (dist / R));
+            if (edge < 0.04 + 0.14 * shatter && dist > R * 0.05) continue; // the crack opens
+            shard = k;
+            // shards fly far apart, outer pieces furthest
+            const move = shatter * R * (0.12 + 0.45 * (dist / R));
             gx += shardDir[k][0] * move;
             gy += shardDir[k][1] * move;
-            // per-glyph scatter, and a share of glyphs thrown far out as debris
-            const h1 = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
-            const h2 = Math.sin(i * 269.5 + j * 183.3) * 43758.5453;
-            const r1 = h1 - Math.floor(h1), r2 = h2 - Math.floor(h2);
-            const jitter = shatter * shatter * shatter * R * 0.05;
+            // glyphs loosen inside each shard
+            const jitter = shatter * shatter * R * 0.09;
             gx += (r1 - 0.5) * 2 * jitter;
             gy += (r2 - 0.5) * 2 * jitter;
-            if (r1 < 0.16 * shatter * shatter) {
-              const fly = shatter * R * (0.12 + 0.22 * r2);
-              const a2 = Math.atan2(gy - oy, gx - ox) + (r2 - 0.5) * 0.9;
-              gx += Math.cos(a2) * fly;
-              gy += Math.sin(a2) * fly;
+            // a growing share is thrown out as debris
+            if (r1 < 0.3 * shatter * shatter) {
+              debris = 1;
+              const fly = shatter * R * (0.35 + 0.75 * r2);
+              ang = Math.atan2(gy - oy, gx - ox) + (r2 - 0.5) * 1.1;
+              gx += Math.cos(ang) * fly;
+              gy += Math.sin(ang) * fly;
             }
           }
           const ring = rr > 0.9 ? 1 : 0;
-          const r = (1.1 + 1.0 * risk + 0.5 * ring) * Math.min(1, a + 0.2); // half-size of the x
-          const p = risk > 0.5 || ring ? bold : thin;
-          p.moveTo(gx - r, gy - r);
-          p.lineTo(gx + r, gy + r);
-          p.moveTo(gx + r, gy - r);
-          p.lineTo(gx - r, gy + r);
+          glyphs.push({
+            x: gx,
+            y: gy,
+            r: (1.1 + 1.0 * risk + 0.5 * ring) * Math.min(1, a + 0.2) * (debris ? 0.85 : 1),
+            bold: risk > 0.5 || ring === 1,
+            ph: r2 * Math.PI * 2,
+            dist,
+            ang,
+            shard,
+            debris,
+          });
         }
+      }
+    };
+
+    // every frame: a pulse runs out from the centre; shards keep drifting outward and
+    // bobbing; debris keeps flying away and wrapping back, so the break never stands still
+    const draw = (now: number) => {
+      const t = still ? 0 : now * 0.001;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, full, full);
+      ctx.strokeStyle = INK;
+      ctx.lineCap = "round";
+      const thin = new Path2D();
+      const bold = new Path2D();
+      const speed = 1.6 + 2.6 * risk; // the pulse quickens as liquidation nears
+      for (const g of glyphs) {
+        const pulse = 0.5 + 0.5 * Math.sin(g.dist * 0.035 - t * speed);
+        let r = g.r * (0.78 + 0.44 * pulse);
+        let x = g.x, y = g.y;
+        if (g.shard >= 0) {
+          const d = shardDir[g.shard];
+          const breathe = 0.5 + 0.5 * Math.sin(t * 0.8 + g.shard * 1.3);
+          const drift = shatter * R * 0.12 * breathe; // shards keep pushing out and settling
+          x += d[0] * drift + Math.sin(t * 1.1 + g.shard * 1.7) * shatter * R * 0.03;
+          y += d[1] * drift + Math.cos(t * 1.3 + g.shard * 2.3) * shatter * R * 0.03;
+          const jt = shatter * shatter * 2.2;
+          x += Math.sin(t * 7 + g.ph) * jt;
+          y += Math.cos(t * 6 + g.ph) * jt;
+        }
+        if (g.debris) {
+          // debris flies outward in a loop: out, fade small, back in
+          const cycle = (t * 0.22 + g.ph / (Math.PI * 2)) % 1;
+          const out = shatter * R * 0.55 * cycle;
+          x += Math.cos(g.ang) * out + Math.sin(t * 1.4 + g.ph) * shatter * R * 0.04;
+          y += Math.sin(g.ang) * out + Math.cos(t * 1.2 + g.ph) * shatter * R * 0.04;
+          r *= 1 - 0.7 * cycle;
+          if (r < 0.4) continue;
+        }
+        const p = g.bold ? bold : thin;
+        p.moveTo(x - r, y - r);
+        p.lineTo(x + r, y + r);
+        p.moveTo(x + r, y - r);
+        p.lineTo(x - r, y + r);
       }
       ctx.lineWidth = 0.9 + 0.5 * risk;
       ctx.stroke(thin);
@@ -116,17 +180,41 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       ctx.stroke(bold);
     };
 
-    const ro = new ResizeObserver(draw);
+    const frame = (now: number) => {
+      draw(now);
+      raf = requestAnimationFrame(frame);
+    };
+    const start = () => {
+      if (still || running || !onScreen || document.hidden) return;
+      running = true;
+      raf = requestAnimationFrame(frame);
+    };
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(raf);
+    };
+
+    build();
+    draw(performance.now());
+    start();
+    const ro = new ResizeObserver(() => {
+      build();
+      draw(performance.now());
+    });
     ro.observe(el);
     const io = new IntersectionObserver(([e]) => {
       onScreen = e.isIntersecting;
-      if (onScreen) draw();
+      if (onScreen) start();
+      else stop();
     });
     io.observe(el);
-    draw();
+    const onVis = () => (document.hidden ? stop() : start());
+    document.addEventListener("visibilitychange", onVis);
     return () => {
+      stop();
       ro.disconnect();
       io.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [health]);
 

@@ -83,7 +83,7 @@ button:disabled { cursor: not-allowed; border-style: dashed; background: transpa
 .close-band { position: relative; }
 .close-copy { position: relative; z-index: 1; text-align: center; padding-block: 140px; }
 .close-copy h2 { display: inline-block; padding: 10px 22px; }
-.stage-canvas { position: absolute; left: 0; top: 0; }
+.stage-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
 .liq-label { position: absolute; left: 50%; transform: translate(-50%, -50%); top: 2%; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; background: var(--cream); padding: 0 8px; }
 
 /* cards built from dots */
