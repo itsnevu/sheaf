@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { SiteHeader } from "@/components/landing/SiteHeader";
+import { SiteFooter } from "@/components/landing/SiteFooter";
+import { Parallax } from "@/components/landing/Parallax";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -27,17 +30,8 @@ export default function Docs() {
   return (
     <>
       <a className="skip" href="#doc">Skip to content</a>
-      <header className="nav top-nav">
-        <div className="wrap">
-          <Link href="/" className="brand" aria-label="Vexlon home">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark.webp" alt="" width={34} height={34} />
-            <span>Vexlon</span>
-          </Link>
-          <Link className="link" href="/docs" aria-current="page">Docs</Link>
-          <Link className="pill outline" href="/dashboard">Open app</Link>
-        </div>
-      </header>
+      <SiteHeader current="docs" />
+      <Parallax />
 
       <div className="wrap docs">
         <nav className="docs-toc" aria-label="On this page">
@@ -53,7 +47,7 @@ export default function Docs() {
           <h1>Vexlon docs</h1>
           <p className="lead">A non-custodial risk layer for perp positions on Hyperliquid. Vexlon watches each position&apos;s distance to liquidation and responds in stages, under rules you lock in advance. It never holds your funds. Not audited yet.</p>
 
-          <section id="overview">
+          <section id="overview" data-reveal>
             <h2>Overview</h2>
             <p>Liquidation rarely comes out of nowhere. Price walks toward your liquidation price, and the right move is usually small and early: cut a little, hedge a little, and only close everything if it keeps going. The hard part is doing that calmly, on time, at 3 a.m., without talking yourself out of your own plan.</p>
             <p>Vexlon turns that plan into a rule the chain enforces. You decide the distances at which each action starts and how large and how far apart each step is. You lock the rule. A keeper then triggers one paced step at a time on your own HyperCore account, and only when your rule allows it.</p>
@@ -64,7 +58,7 @@ export default function Docs() {
             </ul>
           </section>
 
-          <section id="how">
+          <section id="how" data-reveal>
             <h2>How it works</h2>
             <ol>
               <li><b>Set a rule</b> per market: the distance thresholds for each rung, a tolerance band, step size, delay, daily limit, total trim cap and slippage bound.</li>
@@ -75,7 +69,7 @@ export default function Docs() {
             <p>Distance to liquidation is measured as <code>|mark − liquidation| / mark</code>. All triggers use it, because that is what decides liquidation, not profit and loss.</p>
           </section>
 
-          <section id="ladder">
+          <section id="ladder" data-reveal>
             <h2>The action ladder</h2>
             <p>Four rungs, lightest first. Defaults below; you choose your own, and the order must hold (warn ≥ trim ≥ hedge ≥ flatten).</p>
             <table>
@@ -91,7 +85,7 @@ export default function Docs() {
             <p><b>Pacing.</b> Each call executes at most one slice. Slices are at least 10 seconds apart (your delay, up to a day), at most 96 per UTC day for warn, trim and hedge, and trims never exceed the rule&apos;s total notional cap. Flatten and unhedge are exempt from the daily limit so the exit is never blocked.</p>
           </section>
 
-          <section id="rules">
+          <section id="rules" data-reveal>
             <h2>Rules and rigidity</h2>
             <table>
               <thead><tr><th>Field</th><th>Range</th></tr></thead>
@@ -109,26 +103,26 @@ export default function Docs() {
             <p><b>Always available.</b> Your own flatten and your own unhedge work in any state: locked or not, armed or not, zero fee balance, stale data, a disabled market. They never disarm the rule.</p>
           </section>
 
-          <section id="hedge">
+          <section id="hedge" data-reveal>
             <h2>Hedging and auto-unhedge</h2>
             <p>The hedge rung opens a partial opposite position on a different market you choose, sized in steps up to a ratio of the main leg (at most 70%). It is the only Vexlon order that is not reduce-only.</p>
             <p>Before you arm a hedge rule the app shows the net exposure after the hedge, an estimate of funding per day from Hyperliquid&apos;s current hourly rate, and the margin the full hedge needs. If your free margin cannot carry it, arming is blocked and the contract refuses the hedge with a clear error.</p>
             <p>Every hedge installs its own exit in the same step. A keeper closes the hedge leg when distance is back above the hedge threshold plus band, when you disarm the rule or switch hedging off, when the main leg is closed, or at the deadline you set (1 hour to 7 days). You can close it yourself at any time.</p>
           </section>
 
-          <section id="risk">
+          <section id="risk" data-reveal>
             <h2>Risk score and portfolio</h2>
             <p>Each position gets a risk score: 0% at 30% or more distance to liquidation, rising linearly to 100% at the liquidation price. The portfolio score is the notional-weighted average across your open positions.</p>
             <p>Positions are ranked weakest first (highest risk, then largest notional). A portfolio trim acts on the top of that list under that position&apos;s own rule. Closed positions are never ranked.</p>
           </section>
 
-          <section id="fees">
+          <section id="fees" data-reveal>
             <h2>Fees</h2>
             <p>0.10 USDC per executed action, paid from a balance you prefund and can withdraw at any time. The fee goes to the keeper that executed the action. Nothing is charged when a check finds nothing to do. Actions you trigger yourself carry no fee. If the balance is empty, keepers stop acting for you and your positions stay exactly as they are.</p>
             <p>There is no token, no pool, no vault and no developer capital in Vexlon.</p>
           </section>
 
-          <section id="permissions">
+          <section id="permissions" data-reveal>
             <h2>Permission limits</h2>
             <ul>
               <li>Vexlon only ever sends IOC limit orders. There is no withdraw, transfer or approve anywhere in it.</li>
@@ -141,13 +135,13 @@ export default function Docs() {
             </ul>
           </section>
 
-          <section id="keepers">
+          <section id="keepers" data-reveal>
             <h2>Keepers</h2>
             <p>A keeper is trusted for one thing: showing up on time. It can trigger slices that your locked rule allows and collect the per-action fee, or do nothing. It cannot act outside your thresholds, skip pacing, exceed caps, act on data older than 3 seconds, or move funds.</p>
             <p><b>If the keeper stops,</b> your positions stay intact and are simply no longer watched. No orders, no fees, the rule stays armed. You can still flatten or unhedge yourself, trigger any rung yourself with no fee, or appoint another keeper. Anyone can run a keeper.</p>
           </section>
 
-          <section id="limits">
+          <section id="limits" data-reveal>
             <h2>Honest limits</h2>
             <ul>
               <li><b>No promise of profit.</b> Trimming and hedging cost money, and a trimmed position can still lose.</li>
@@ -159,7 +153,7 @@ export default function Docs() {
             </ul>
           </section>
 
-          <section id="contracts">
+          <section id="contracts" data-reveal>
             <h2>Contracts</h2>
             <table>
               <thead><tr><th>Contract</th><th>Role</th></tr></thead>
@@ -179,12 +173,12 @@ export default function Docs() {
             <p>Test coverage: 110 tests across unit, scenario and fork tests against Elysium testnet and mainnet, and 11 invariants run 2,000 times each, including that every active hedge has its exit installed and that your own flatten never reverts.</p>
           </section>
 
-          <section id="status">
+          <section id="status" data-reveal>
             <h2>Mainnet status</h2>
             <p>Vexlon is not deployed on Elysium mainnet yet. USDC and Safe are live there; the HyperCore read precompile and the ElysiumCoreWriter predeploy are expected in an ArbOS upgrade around early December 2026. The mainnet deploy refuses to run until both answer on-chain.</p>
           </section>
 
-          <section id="integrate">
+          <section id="integrate" data-reveal>
             <h2>Integrating</h2>
             <p>Any account can use Vexlon, including a protocol contract that holds its own perp position. The flow is the same as for a person:</p>
             <ol>
@@ -196,7 +190,7 @@ export default function Docs() {
             <p>Scope bits: warn 1, trim 2, flatten 4, hedge 8, unhedge 16. Units: size and price in 1e8, USD in 1e6, ratios in basis points.</p>
           </section>
 
-          <section id="faq">
+          <section id="faq" data-reveal>
             <h2>FAQ</h2>
             <h3>Can Vexlon take my funds?</h3>
             <p>No path in Vexlon moves funds. The agent is trade-only by HyperCore&apos;s own enforcement, and the contracts only hold your prepaid fee balance, which you can withdraw at any time.</p>
@@ -212,9 +206,7 @@ export default function Docs() {
         </article>
       </div>
 
-      <footer className="wrap foot">
-        <span>Vexlon is a risk layer: a tool that acts in stages under the rules you lock. It promises no outcome and does not remove liquidation risk. Not audited yet.</span>
-      </footer>
+      <SiteFooter />
     </>
   );
 }

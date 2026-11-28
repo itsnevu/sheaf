@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SiteHeader } from "@/components/landing/SiteHeader";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 import { GlyphField } from "@/components/landing/GlyphField";
 import { Parallax } from "@/components/landing/Parallax";
 import { Demo } from "@/components/landing/Demo";
@@ -13,17 +15,7 @@ export default function Landing() {
       <GlyphField />
       <Parallax />
       <a className="skip" href="#main">Skip to content</a>
-      <header className="nav layer top-nav">
-        <div className="wrap">
-          <Link href="/" className="brand" aria-label="Vexlon home">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark.webp" alt="" width={34} height={34} />
-            <span>Vexlon</span>
-          </Link>
-          <Link className="link" href={DOCS}>Docs</Link>
-          <Link className="pill outline" href="/dashboard">Open app</Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main id="main" className="layer">
         <section className="hero-band">
@@ -45,14 +37,14 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="section wrap" aria-labelledby="demo-h">
+        <section className="section wrap" aria-labelledby="demo-h" data-reveal>
           <h2 id="demo-h" className="sr-only">Live demo</h2>
           <Demo />
         </section>
 
         <section className="section wrap" aria-labelledby="steps-h">
-          <h2 id="steps-h" data-calm data-parallax="0.06">Three steps.</h2>
-          <div className="steps3" data-calm>
+          <h2 id="steps-h" data-calm data-parallax="0.06" data-reveal>Three steps.</h2>
+          <div className="steps3" data-calm data-reveal-group>
             <Plate img="/engravings/column.svg" alt="A fluted column on a stepped base">
               <div className="step-n">1</div>
               <h3>Set rules</h3>
@@ -74,17 +66,17 @@ export default function Landing() {
         <section className="section wrap" aria-labelledby="ladder-h">
           <div className="split">
             <div>
-              <h2 id="ladder-h" data-calm data-parallax="0.06">The action ladder.</h2>
-              <p className="lead" data-calm>Four rungs, lightest first. Each one only fires at its own distance and clears again past a tolerance band.</p>
-              <div data-calm><Ladder /></div>
+              <h2 id="ladder-h" data-calm data-parallax="0.06" data-reveal>The action ladder.</h2>
+              <p className="lead" data-calm data-reveal>Four rungs, lightest first. Each one only fires at its own distance and clears again past a tolerance band.</p>
+              <div data-calm data-reveal><Ladder /></div>
             </div>
-            <Plate img="/engravings/stair.svg" alt="Four stone steps rising to a plinth" wide />
+            <div data-reveal><Plate img="/engravings/stair.svg" alt="Four stone steps rising to a plinth" wide /></div>
           </div>
         </section>
 
         <section className="section wrap" aria-labelledby="true-h">
-          <h2 id="true-h" data-calm data-parallax="0.06">What stays true.</h2>
-          <div className="gallery" data-calm>
+          <h2 id="true-h" data-calm data-parallax="0.06" data-reveal>What stays true.</h2>
+          <div className="gallery" data-calm data-reveal-group>
             <Plate img="/engravings/shield.svg" alt="A shield with a central boss">
               <h3>Trade-only agent</h3>
               <p>HyperCore itself stops the agent from withdrawing or transferring. Revoke it with one action.</p>
@@ -105,8 +97,8 @@ export default function Landing() {
         </section>
 
         <section className="section wrap" aria-labelledby="limits-h">
-          <h2 id="limits-h" data-calm data-parallax="0.06">Honest limits.</h2>
-            <div className="limits" data-calm>
+          <h2 id="limits-h" data-calm data-parallax="0.06" data-reveal>Honest limits.</h2>
+            <div className="limits" data-calm data-reveal-group>
               <p><b>No promise of profit.</b> Vexlon reduces exposure on your terms. Trimming and hedging cost money, and a position you trimmed can still lose.</p>
               <p><b>You can still be liquidated.</b> If price gaps through your thresholds faster than slices can run, Hyperliquid&apos;s own liquidation engine can reach you first.</p>
               <p><b>Hedging needs spare margin.</b> A hedge opens a new position. If your account has no free margin, the hedge is blocked and you are told why.</p>
@@ -116,7 +108,7 @@ export default function Landing() {
         </section>
 
         <section className="section wrap" aria-label="Built with">
-          <div className="strip" data-calm>
+          <div className="strip" data-calm data-reveal-group>
             {/* eslint-disable @next/next/no-img-element */}
             <img className="brand-hl" src="/brands/hyperliquid.svg" alt="Hyperliquid" width={856} height={200} />
             <span className="brand-ely">
@@ -128,7 +120,7 @@ export default function Landing() {
         </section>
 
         <section className="close-band" aria-labelledby="close-h">
-          <div className="wrap close-copy">
+          <div className="wrap close-copy" data-reveal>
             <h2 id="close-h" data-calm>Your rules, locked before the panic.</h2>
             <div className="row-actions" style={{ justifyContent: "center" }}>
               <Link className="pill" href="/dashboard">Open app</Link>
@@ -137,15 +129,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="wrap foot layer">
-        <span className="brand">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-mark.webp" alt="" width={28} height={28} />
-          <span>Vexlon</span>
-        </span>
-        <Link href={DOCS}>Docs</Link>
-        <span>Not audited yet.</span>
-      </footer>
+      <SiteFooter />
     </>
   );
 }

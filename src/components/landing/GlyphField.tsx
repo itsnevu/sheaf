@@ -14,8 +14,10 @@ const CELL_MOBILE = 13;
 const DEPTH = 0.5; // field scroll speed relative to the page
 const RADIUS = 170;
 const RIPPLE_MS = 1200;
-const CALM_EDGE = 90;
+const CALM_EDGE = 110;
 const BUCKETS = 5;
+// Hyperliquid's mark (two joined lobes), from the official logo; bounds x 2..153, y 52..155
+const HL_MARK = "M152.75393,98.33694c0,49.53839-30.41458,65.4366-46.54323,51.38164-13.13338-11.52047-17.05043-35.94411-36.86579-38.47859-25.11487-2.99537-27.419,30.41426-44.00855,30.41426-19.35459,0-23.04117-27.87978-23.04117-42.39574,0-14.74629,4.14741-34.7921,20.50659-34.7921,19.12413,0,20.27625,28.80147,44.23899,27.18856,23.7324-1.61291,24.19319-31.56639,39.86116-44.23897,13.59385-11.29016,45.852.69123,45.852,50.92094Z";
 
 export function GlyphField() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -31,6 +33,8 @@ export function GlyphField() {
     let mx = -1e4, my = -1e4, sx = -1e4, sy = -1e4;
     let calm: { l: number; t: number; r: number; b: number }[] = [];
     let calmEls: Element[] = [];
+    // one page band holds one large soft-edged mark; bands alternate mirrored
+    let band = 1000, bandRows = 1, mask = new Float32Array(0);
     const ripples: { x: number; y: number; t0: number }[] = [];
 
     const build = () => {
@@ -46,6 +50,23 @@ export function GlyphField() {
       rows = Math.ceil(h / cell) + 2;
       cur = new Float32Array(cols * rows);
       calmEls = Array.from(document.querySelectorAll("[data-calm]"));
+      band = Math.max(820, Math.round(h * 1.05));
+      bandRows = Math.ceil(band / cell);
+      const m = document.createElement("canvas");
+      m.width = cols;
+      m.height = bandRows;
+      const mc = m.getContext("2d")!;
+      const markW = 151, markH = 103;
+      const scale = Math.min((cols * 0.6) / markW, (bandRows * 0.6) / markH);
+      mc.filter = `blur(${Math.max(1.5, cols / 90)}px)`; // soft edges = smooth size gradient
+      // low in the band, in the open space under the content
+      mc.translate((cols - markW * scale) / 2 - 2 * scale, bandRows * 0.97 - markH * scale - 52 * scale);
+      mc.scale(scale, scale);
+      mc.fillStyle = "#000";
+      mc.fill(new Path2D(HL_MARK));
+      const px = mc.getImageData(0, 0, cols, bandRows).data;
+      mask = new Float32Array(cols * bandRows);
+      for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4 + 3] / 255;
     };
 
     const readCalm = () => {
@@ -57,39 +78,31 @@ export function GlyphField() {
       }
     };
 
-    // soft elliptical quiet zone around each calm element: no box edges, glyphs only
-    // shrink (never vanish), fading back over a long organic falloff
+    // quiet zone that covers the whole text block (corners included), then fades out over
+    // a long edge whose distance wobbles slightly, so the boundary never reads as a box
     const calmFactor = (x: number, y: number) => {
       let f = 1;
       for (const k of calm) {
-        const cx = (k.l + k.r) / 2, cy = (k.t + k.b) / 2;
-        const rx = (k.r - k.l) / 2 + CALM_EDGE, ry = (k.b - k.t) / 2 + CALM_EDGE;
-        const nx = (x - cx) / rx, ny = (y - cy) / ry;
-        const d = Math.sqrt(nx * nx + ny * ny);
-        if (d >= 1.25) continue;
-        const g = Math.min(1, Math.max(0, (d - 0.75) / 0.5));
-        const s = g * g * (3 - 2 * g);
-        f = Math.min(f, 0.02 + 0.98 * s);
+        const dx = Math.max(k.l - x, 0, x - k.r);
+        const dy = Math.max(k.t - y, 0, y - k.b);
+        if (dx > CALM_EDGE * 1.4 || dy > CALM_EDGE * 1.4) continue;
+        const wobble = 14 * Math.sin(x * 0.045 + y * 0.03) + 10 * Math.sin(y * 0.07 - x * 0.02);
+        const d = Math.sqrt(dx * dx + dy * dy) - 10 + wobble;
+        const g = Math.min(1, Math.max(0, d / CALM_EDGE));
+        f = Math.min(f, g * g * (3 - 2 * g));
       }
       return f;
     };
 
-    // page-space field: rolling dune ridges every ~900px plus drifting banks
-    const field = (x: number, Y: number, t: number) => {
-      const band = 900;
+    // page-space field: the Hyperliquid mark per band, breathing slowly, on a light base
+    const field = (ci: number, Y: number, x: number, t: number) => {
       const k = Math.floor(Y / band);
-      const yy = Y - k * band;
-      const ph = k * 1.7;
-      const ridge = band * (0.78
-        - 0.09 * Math.sin(x * 0.0042 + t * 0.9 + ph)
-        - 0.06 * Math.sin(x * 0.0093 - t * 0.6 + 1.3 + ph)
-        - 0.035 * Math.sin(x * 0.019 + t * 1.3 + 2.1 + ph));
-      const d = yy - ridge;
-      const crest = d < 0 ? Math.exp(d / 22) : Math.exp(-d / (band * 0.22));
-      const blob = Math.sin(x * 0.0024 - t * 0.5 + ph) * Math.cos(Y * 0.0055 + t * 0.3) + 0.2 * Math.sin(Y * 0.021 + x * 0.004);
-      const bank = Math.max(0, blob + 0.15) * 0.85;
-      // every cell carries at least a small x, so the page always reads as a woven field
-      return 0.14 + 0.86 * Math.min(1, Math.max(crest, bank));
+      let r = Math.floor((Y - k * band) / cell);
+      if (r >= bandRows) r = bandRows - 1;
+      const c2 = k % 2 ? cols - 1 - ci : ci; // mirror every other band
+      const m = mask[r * cols + c2] || 0;
+      const breathe = 0.93 + 0.07 * Math.sin(t * 1.4 + Y * 0.004 + x * 0.003);
+      return 0.17 + 0.58 * m * breathe;
     };
 
     const draw = (now: number) => {
@@ -116,26 +129,31 @@ export function GlyphField() {
         const Y = (row0 + ri) * cell; // page-space row, stable while scrolling
         for (let ci = 0; ci < cols; ci++) {
           const x = ci * cell + cell / 2;
-          let v = field(x, Y, t);
+          let v = field(ci, Y, x, t);
           const dx = x - sx, dy = y - sy;
           const d2 = dx * dx + dy * dy;
-          if (d2 < RADIUS * RADIUS * 4) v += 0.6 * Math.exp(-d2 / (RADIUS * RADIUS));
+          if (d2 < RADIUS * RADIUS * 4) v += 0.3 * Math.exp(-d2 / (RADIUS * RADIUS));
           for (const r of ripples) {
             const age = now - r.t0;
             const o = Math.sqrt((x - r.x) ** 2 + (y - r.y) ** 2) - age * 0.55;
             if (Math.abs(o) < 34) v += 0.55 * (1 - Math.abs(o) / 34) * (1 - age / RIPPLE_MS);
           }
-          if (calm.length) v *= calmFactor(x, y);
+          let quiet = 1;
+          if (calm.length) {
+            quiet = calmFactor(x, y);
+            v *= quiet;
+          }
           if (v > 1) v = 1;
           // per-glyph easing keyed to the page row so scrolling does not reset it
           const idx = ((row0 + ri) % rows) * cols + ci;
           const e = cur[idx] + (v - cur[idx]) * ease;
           cur[idx] = e;
+          if (quiet < 0.05) continue; // nothing at all behind the text itself
           if (e < 0.08) {
             dots.rect(x - 0.55, y - 0.55, 1.1, 1.1);
             continue;
           }
-          const s = 0.9 + e * cell * 0.36;
+          const s = 0.9 + e * cell * 0.3;
           const p = paths[Math.min(BUCKETS - 1, Math.floor(e * BUCKETS))];
           p.moveTo(x - s, y - s);
           p.lineTo(x + s, y + s);
