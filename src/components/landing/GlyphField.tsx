@@ -67,9 +67,9 @@ export function GlyphField() {
         const nx = (x - cx) / rx, ny = (y - cy) / ry;
         const d = Math.sqrt(nx * nx + ny * ny);
         if (d >= 1.25) continue;
-        const g = Math.min(1, Math.max(0, (d - 0.55) / 0.7));
+        const g = Math.min(1, Math.max(0, (d - 0.75) / 0.5));
         const s = g * g * (3 - 2 * g);
-        f = Math.min(f, 0.32 + 0.68 * s);
+        f = Math.min(f, 0.02 + 0.98 * s);
       }
       return f;
     };
@@ -89,7 +89,7 @@ export function GlyphField() {
       const blob = Math.sin(x * 0.0024 - t * 0.5 + ph) * Math.cos(Y * 0.0055 + t * 0.3) + 0.2 * Math.sin(Y * 0.021 + x * 0.004);
       const bank = Math.max(0, blob + 0.15) * 0.85;
       // every cell carries at least a small x, so the page always reads as a woven field
-      return 0.2 + 0.8 * Math.min(1, Math.max(crest, bank));
+      return 0.14 + 0.86 * Math.min(1, Math.max(crest, bank));
     };
 
     const draw = (now: number) => {

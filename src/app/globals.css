@@ -128,7 +128,11 @@ input[type="range"] { width: 100%; accent-color: var(--ink); height: 28px; paddi
 
 /* integration strip */
 .strip { display: flex; justify-content: center; gap: clamp(28px, 7vw, 90px); flex-wrap: wrap; padding: 34px 0; }
-.strip span { font-family: var(--serif); font-size: clamp(26px, 3.4vw, 40px); }
+.strip { align-items: center; }
+.strip .brand-hl { height: clamp(34px, 4vw, 48px); width: auto; }
+.strip .brand-ely { display: inline-flex; align-items: center; gap: 12px; }
+.strip .brand-ely img { height: clamp(30px, 3.4vw, 42px); width: auto; }
+.strip .brand-ely img + img { height: clamp(20px, 2.3vw, 28px); }
 
 .foot { padding-block: 40px 56px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 14px; }
 .foot .brand { margin-right: auto; }
@@ -178,7 +182,6 @@ html, body { overflow-x: clip; }
   .brand span { font-size: 24px; }
   .hero .lead, .lead { font-size: 16px; }
 }
-@media (max-width: 380px) { .nav a.link[href*="github"] { display: none; } }
 
 /* 3D plates: ink slab behind, cream face, engraving floating in front */
 .plate { perspective: 1100px; --rx: 0deg; --ry: 0deg; --lift: 0; outline-offset: 6px; border-radius: var(--r); }
@@ -197,3 +200,21 @@ html, body { overflow-x: clip; }
 @media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .gallery { display: grid; gap: 30px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding-right: 10px; }
 .gallery .plate-text p { margin: 0; font-size: 14px; }
+
+/* docs */
+.docs { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 56px; padding-top: 110px; padding-bottom: 60px; }
+.docs-toc { position: sticky; top: 90px; align-self: start; font-size: 14px; }
+.docs-toc ol { list-style: none; padding: 0; margin: 10px 0 0; }
+.docs-toc li { margin: 0 0 8px; }
+.docs-toc a { text-decoration: none; }
+.docs-toc a:hover { text-decoration: underline; }
+.docs-body { max-width: 760px; }
+.docs-body h1 { font-size: clamp(44px, 6vw, 72px); }
+.docs-body section { padding-top: 40px; scroll-margin-top: 80px; }
+.docs-body h2 { font-size: 38px; }
+.docs-body h3 { font-size: 24px; margin-top: 22px; }
+.docs-body p, .docs-body li { font-size: 16px; }
+.docs-body li { margin-bottom: 8px; }
+.docs-body table { margin: 14px 0 18px; }
+.docs-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; border: 1px solid var(--ink); border-radius: 4px; padding: 0 5px; }
+@media (max-width: 860px) { .docs { grid-template-columns: minmax(0, 1fr); gap: 24px; } .docs-toc { position: static; } }

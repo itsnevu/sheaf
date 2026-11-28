@@ -5,8 +5,7 @@ import { Demo } from "@/components/landing/Demo";
 import { Ladder } from "@/components/landing/Ladder";
 import { Plate } from "@/components/landing/Plate";
 
-const GITHUB = process.env.NEXT_PUBLIC_GITHUB_URL ?? "https://github.com/itsnevu/sheaf";
-const DOCS = process.env.NEXT_PUBLIC_DOCS_URL ?? `${GITHUB}/blob/vexlon/README.md`;
+const DOCS = "/docs";
 
 export default function Landing() {
   return (
@@ -21,8 +20,7 @@ export default function Landing() {
             <img src="/logo-mark.webp" alt="" width={34} height={34} />
             <span>Vexlon</span>
           </Link>
-          <a className="link" href={DOCS}>Docs</a>
-          <a className="link" href={GITHUB}>GitHub</a>
+          <Link className="link" href={DOCS}>Docs</Link>
           <Link className="pill outline" href="/dashboard">Open app</Link>
         </div>
       </header>
@@ -35,7 +33,7 @@ export default function Landing() {
               <p className="lead">Vexlon trims and hedges your Hyperliquid perps before the bot gets there. Your funds never leave your account.</p>
               <div className="row-actions">
                 <Link className="pill" href="/dashboard">Connect wallet</Link>
-                <a className="pill outline" href={DOCS}>Read the docs</a>
+                <Link className="pill outline" href={DOCS}>Read the docs</Link>
               </div>
             </div>
             <div className="hero-mark" data-calm>
@@ -119,9 +117,13 @@ export default function Landing() {
 
         <section className="section wrap" aria-label="Built with">
           <div className="strip" data-calm>
-            <span>Hyperliquid</span>
-            <span>Elysium</span>
-            <span>Kinetiq</span>
+            {/* eslint-disable @next/next/no-img-element */}
+            <img className="brand-hl" src="/brands/hyperliquid.svg" alt="Hyperliquid" width={856} height={200} />
+            <span className="brand-ely">
+              <img src="/brands/elysium-mark.svg" alt="" width={364} height={364} />
+              <img src="/brands/elysium-wordmark.svg" alt="Elysium" />
+            </span>
+            {/* eslint-enable @next/next/no-img-element */}
           </div>
         </section>
 
@@ -141,8 +143,7 @@ export default function Landing() {
           <img src="/logo-mark.webp" alt="" width={28} height={28} />
           <span>Vexlon</span>
         </span>
-        <a href={GITHUB}>GitHub</a>
-        <a href={DOCS}>Docs</a>
+        <Link href={DOCS}>Docs</Link>
         <span>Not audited yet.</span>
       </footer>
     </>
