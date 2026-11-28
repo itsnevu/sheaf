@@ -12,10 +12,10 @@ export function Demo() {
 
   return (
     <div className="demo">
-      <div className="ringbox">
+      <div className="ringbox" data-calm>
         <Rings health={health} inner={0.12} />
       </div>
-      <div>
+      <div data-calm>
         <h2>Watch the rings close in.</h2>
         <p className="lead">Drag health down. The rings crowd toward liquidation and the next action is what your locked rule would do at that distance.</p>
         <label htmlFor={id} className="label">Health</label>

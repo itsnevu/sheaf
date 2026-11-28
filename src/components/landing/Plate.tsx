@@ -35,8 +35,12 @@ export function Plate({ img, alt, children, wide = false }: { img?: string; alt?
         <div className="plate-slab" aria-hidden="true" />
         <div className="plate-face">
           {img ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="plate-art" src={img} alt={alt ?? ""} loading="lazy" width={1536} height={1024} />
+            <div className="plate-art-wrap">
+              <div data-parallax="0.07">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="plate-art" src={img} alt={alt ?? ""} loading="lazy" width={1536} height={1024} />
+              </div>
+            </div>
           ) : null}
           {children ? <div className="plate-text">{children}</div> : null}
         </div>

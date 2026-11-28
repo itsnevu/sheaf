@@ -16,3 +16,4 @@ contracts/broadcast/*/31337/
 contracts/lib/
 npm-debug.log*
 contracts/broadcast/*/*/dry-run/
+.next-preview/
