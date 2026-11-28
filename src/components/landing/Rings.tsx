@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from "react";
 
-// The Elysium mark (a circle of stacked chevrons) rendered as a halftone of ink dots.
+// The Elysium mark (a circle of stacked chevrons) rendered as a halftone of ink x glyphs.
 // The outer circle is the liquidation line and is always the densest band. As health drops
-// the dots grow and pack tighter, so danger reads as density, never as colour. Drawn only
+// the glyphs grow and pack tighter, so danger reads as density, never as colour. Drawn only
 // when inputs or size change, and not while off screen.
 
 const INK = "#0b0e14";
@@ -25,16 +25,20 @@ export function Rings({ health, label = true }: { health: number; inner?: number
     const draw = () => {
       if (!onScreen) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const size = el.clientWidth;
+      const size = Math.min(el.clientWidth, el.clientHeight || el.clientWidth); // always a true circle
       c.width = Math.round(size * dpr);
       c.height = Math.round(size * dpr);
+      c.style.width = `${size}px`;
+      c.style.height = `${size}px`;
+      c.style.left = `${(el.clientWidth - size) / 2}px`;
+      c.style.top = `${((el.clientHeight || size) - size) / 2}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
 
       const hp = Math.max(0.05, Math.min(1, health / 100));
       const risk = 1 - hp; // 0 calm .. 1 critical
-      const gap = 5.2 - 1.8 * risk; // dots pack tighter as risk grows
-      const pad = size * 0.03;
+      const gap = 7 - 2 * risk; // x glyphs need a little more room than dots // dots pack tighter as risk grows
+      const pad = size * 0.14; // room for shards to spread without clipping
       const s = size - pad * 2;
 
       // rasterise the mark once at dot-grid resolution
@@ -48,8 +52,21 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       mc.fill(new Path2D(ELYSIUM), "evenodd");
       const px = mc.getImageData(0, 0, n, n).data;
 
-      ctx.fillStyle = INK;
+      ctx.strokeStyle = INK;
+      ctx.lineCap = "round";
+      const thin = new Path2D();
+      const bold = new Path2D();
       const cx = size / 2, cy = size / 2, R = s / 2;
+      // shatter: from ~55% risk the mark cracks into shards that drift apart
+      const k0 = Math.min(1, Math.max(0, (risk - 0.5) / 0.45));
+      const shatter = k0 * k0 * (3 - 2 * k0);
+      const SHARDS = 7;
+      const ox = cx + R * 0.12, oy = cy - R * 0.08; // crack origin, off centre
+      const shardDir = Array.from({ length: SHARDS }, (_, k) => {
+        const mid = ((k + 0.5) / SHARDS) * Math.PI * 2 - Math.PI;
+        const push = 0.55 + 0.45 * Math.abs(Math.sin(k * 12.9898) * 43758.5453 % 1);
+        return [Math.cos(mid) * push, Math.sin(mid) * push] as const;
+      });
       for (let j = 0; j < n; j++) {
         for (let i = 0; i < n; i++) {
           const a = px[(j * n + i) * 4 + 3] / 255;
@@ -57,13 +74,46 @@ export function Rings({ health, label = true }: { health: number; inner?: number
           const x = pad + (i + 0.5) * gap + ((j % 2) * gap) / 2;
           const y = pad + (j + 0.5) * gap;
           const rr = Math.hypot(x - cx, y - cy) / R; // 1 at the liquidation circle
+          let gx = x, gy = y;
+          if (shatter > 0) {
+            const ddx = x - ox, ddy = y - oy;
+            const dist = Math.hypot(ddx, ddy);
+            // jagged crack lines: the sector boundary wobbles with distance
+            const ang = Math.atan2(ddy, ddx) + 0.22 * Math.sin(dist * 0.06) + 0.1 * Math.sin(dist * 0.17);
+            const f = ((ang + Math.PI) / (Math.PI * 2)) * SHARDS;
+            const k = ((Math.floor(f) % SHARDS) + SHARDS) % SHARDS;
+            const edge = Math.min(f - Math.floor(f), 1 - (f - Math.floor(f)));
+            if (edge < 0.05 + 0.1 * shatter && dist > R * 0.05) continue; // the crack opens
+            const move = shatter * R * (0.05 + 0.14 * (dist / R));
+            gx += shardDir[k][0] * move;
+            gy += shardDir[k][1] * move;
+            // per-glyph scatter, and a share of glyphs thrown far out as debris
+            const h1 = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+            const h2 = Math.sin(i * 269.5 + j * 183.3) * 43758.5453;
+            const r1 = h1 - Math.floor(h1), r2 = h2 - Math.floor(h2);
+            const jitter = shatter * shatter * shatter * R * 0.05;
+            gx += (r1 - 0.5) * 2 * jitter;
+            gy += (r2 - 0.5) * 2 * jitter;
+            if (r1 < 0.16 * shatter * shatter) {
+              const fly = shatter * R * (0.12 + 0.22 * r2);
+              const a2 = Math.atan2(gy - oy, gx - ox) + (r2 - 0.5) * 0.9;
+              gx += Math.cos(a2) * fly;
+              gy += Math.sin(a2) * fly;
+            }
+          }
           const ring = rr > 0.9 ? 1 : 0;
-          const r = (1.05 + 0.85 * risk + 0.45 * ring) * Math.min(1, a + 0.2);
-          ctx.beginPath();
-          ctx.arc(x, y, r, 0, Math.PI * 2);
-          ctx.fill();
+          const r = (1.1 + 1.0 * risk + 0.5 * ring) * Math.min(1, a + 0.2); // half-size of the x
+          const p = risk > 0.5 || ring ? bold : thin;
+          p.moveTo(gx - r, gy - r);
+          p.lineTo(gx + r, gy + r);
+          p.moveTo(gx + r, gy - r);
+          p.lineTo(gx - r, gy + r);
         }
       }
+      ctx.lineWidth = 0.9 + 0.5 * risk;
+      ctx.stroke(thin);
+      ctx.lineWidth = 1.4 + 0.5 * risk;
+      ctx.stroke(bold);
     };
 
     const ro = new ResizeObserver(draw);
