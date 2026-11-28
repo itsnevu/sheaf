@@ -45,17 +45,17 @@ export default function Landing() {
         <section className="section wrap" aria-labelledby="steps-h">
           <h2 id="steps-h" data-calm data-parallax="0.06" data-reveal>Three steps.</h2>
           <div className="steps3" data-calm data-reveal-group>
-            <Plate img="/engravings/column.svg" alt="A fluted column on a stepped base">
+            <Plate depth={0.03} img="/engravings/column.svg" alt="A fluted column on a stepped base">
               <div className="step-n">1</div>
               <h3>Set rules</h3>
               <p>Pick the distance to liquidation where each action starts, and how big and how far apart each slice is.</p>
             </Plate>
-            <Plate img="/engravings/arch.svg" alt="A stone arch held by its keystone">
+            <Plate depth={0.09} img="/engravings/arch.svg" alt="A stone arch held by its keystone">
               <div className="step-n">2</div>
               <h3>Arm</h3>
               <p>Lock it. Tightening applies at once; loosening waits ten minutes, so you won&apos;t rewrite your own rules in a panic.</p>
             </Plate>
-            <Plate img="/engravings/scales.svg" alt="A balance scale weighing coins against a contract">
+            <Plate depth={0.15} img="/engravings/scales.svg" alt="A balance scale weighing coins against a contract">
               <div className="step-n">3</div>
               <h3>It acts</h3>
               <p>A keeper triggers one paced slice at a time on your own account, only when your rule says so.</p>

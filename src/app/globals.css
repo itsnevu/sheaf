@@ -249,5 +249,5 @@ html, body { overflow-x: clip; }
   .hero-mark { animation: rise 1.1s cubic-bezier(.2,.7,.2,1) .25s both; }
   .site-header { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
 }
-html.reveal-on [data-reveal] { opacity: 0; translate: 0 26px; transition: opacity .8s cubic-bezier(.2,.7,.2,1), translate .8s cubic-bezier(.2,.7,.2,1); transition-delay: calc(var(--i, 0) * 110ms); }
-html.reveal-on [data-reveal].in { opacity: 1; translate: 0 0; }
+html.reveal-on [data-reveal] { opacity: 0; translate: 0 56px; scale: .96; transition: opacity 1s cubic-bezier(.2,.7,.2,1), translate 1s cubic-bezier(.2,.7,.2,1), scale 1s cubic-bezier(.2,.7,.2,1); transition-delay: calc(var(--i, 0) * 180ms); }
+html.reveal-on [data-reveal].in { opacity: 1; translate: 0 0; scale: 1; }

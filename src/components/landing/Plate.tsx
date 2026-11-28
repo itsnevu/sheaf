@@ -8,7 +8,7 @@ import { useRef, type ReactNode } from "react";
 
 const MAX = 9; // degrees
 
-export function Plate({ img, alt, children, wide = false }: { img?: string; alt?: string; children?: ReactNode; wide?: boolean }) {
+export function Plate({ img, alt, children, wide = false, depth }: { img?: string; alt?: string; children?: ReactNode; wide?: boolean; depth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
 
   const move = (e: React.PointerEvent) => {
@@ -30,13 +30,13 @@ export function Plate({ img, alt, children, wide = false }: { img?: string; alt?
   };
 
   return (
-    <div className={`plate${wide ? " wide" : ""}`} ref={ref} onPointerMove={move} onPointerLeave={leave} tabIndex={0} onFocus={() => ref.current?.style.setProperty("--lift", "1")} onBlur={leave}>
+    <div className={`plate${wide ? " wide" : ""}`} ref={ref} data-parallax={depth} onPointerMove={move} onPointerLeave={leave} tabIndex={0} onFocus={() => ref.current?.style.setProperty("--lift", "1")} onBlur={leave}>
       <div className="plate-body">
         <div className="plate-slab" aria-hidden="true" />
         <div className="plate-face">
           {img ? (
             <div className="plate-art-wrap">
-              <div data-parallax="0.07">
+              <div data-parallax="0.16">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="plate-art" src={img} alt={alt ?? ""} loading="lazy" width={1536} height={1024} />
               </div>
