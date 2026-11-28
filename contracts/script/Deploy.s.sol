@@ -1,34 +1,48 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.24;
 
-import {Script, console} from "forge-std/Script.sol";
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {PrivateClaim} from "../src/PrivateClaim.sol";
-import {StealthDesk} from "../src/StealthDesk.sol";
-import {OtcEscrow} from "../src/OtcEscrow.sol";
-import {DelegatedTreasury} from "../src/DelegatedTreasury.sol";
+import {Script, console2} from "forge-std/Script.sol";
+import {VmSafe} from "forge-std/Vm.sol";
+import {VexlonDeploy, Suite} from "./VexlonDeploy.sol";
+import {MockCore} from "../src/mocks/MockCore.sol";
+import {MockUSDC} from "../src/mocks/MockUSDC.sol";
+import {IERC20, IHealthSource, IOrderSink} from "../src/interfaces/IVexlon.sol";
 
-/// @title Deploy
-/// @notice Deploys all four Sheaf contracts.
-/// @dev Environment variables:
-///      - `SHEAF_OWNER`        owner of PrivateClaim and DelegatedTreasury (required)
-///      - `SHEAF_CLAIM_TOKEN`  ERC-20 distributed by PrivateClaim, e.g. USDG (required)
-///      Run with `--rpc-url $ELYSIUM_RPC_URL --broadcast` (see README).
+/// forge script script/Deploy.s.sol --rpc-url elysium_testnet --broadcast --private-key $DEPLOY_PRIVATE_KEY
+/// Optional env: USDC_ADDRESS (full address). Without it a 6-decimal test USDC is deployed.
 contract Deploy is Script {
     function run() external {
-        address owner = vm.envAddress("SHEAF_OWNER");
-        address claimToken = vm.envAddress("SHEAF_CLAIM_TOKEN");
+        require(block.chainid == 99801, "testnet only (99801)");
+        address usdcAddr = vm.envOr("USDC_ADDRESS", address(0));
 
         vm.startBroadcast();
-        PrivateClaim claim = new PrivateClaim(owner, IERC20(claimToken));
-        StealthDesk desk = new StealthDesk();
-        OtcEscrow otc = new OtcEscrow();
-        DelegatedTreasury treasury = new DelegatedTreasury(owner);
+        address admin = msg.sender;
+        MockCore core = new MockCore(admin);
+        if (usdcAddr == address(0)) usdcAddr = address(new MockUSDC());
+        Suite memory s = VexlonDeploy.deploy(admin, IERC20(usdcAddr), IHealthSource(address(core)), IOrderSink(address(core)));
+        VexlonDeploy.listDefaultMarkets(s.markets);
+        uint32[] memory as_ = new uint32[](4);
+        uint256[] memory px = new uint256[](4);
+        (as_[0], as_[1], as_[2], as_[3]) = (0, 1, 2, 3);
+        (px[0], px[1], px[2], px[3]) = (60_000e8, 3_000e8, 150e8, 40e8);
+        core.setMarks(as_, px);
         vm.stopBroadcast();
 
-        console.log("PrivateClaim      ", address(claim));
-        console.log("StealthDesk       ", address(desk));
-        console.log("OtcEscrow         ", address(otc));
-        console.log("DelegatedTreasury ", address(treasury));
+        string memory o = "d";
+        vm.serializeUint(o, "chainId", block.chainid);
+        vm.serializeAddress(o, "admin", admin);
+        vm.serializeAddress(o, "USDC", usdcAddr);
+        vm.serializeAddress(o, "MockCore", address(core));
+        vm.serializeAddress(o, "MarketRegistry", address(s.markets));
+        vm.serializeAddress(o, "Rules", address(s.rules));
+        vm.serializeAddress(o, "Permission", address(s.perms));
+        vm.serializeAddress(o, "HealthSource", address(s.health));
+        vm.serializeAddress(o, "OrderSink", address(s.sink));
+        vm.serializeAddress(o, "FeeEscrow", address(s.fees));
+        vm.serializeAddress(o, "RiskScore", address(s.risk));
+        string memory json = vm.serializeAddress(o, "Slicer", address(s.slicer));
+        // only a real broadcast records addresses; a dry run must not look like a deployment
+        if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) vm.writeJson(json, "deployments/elysium-testnet-99801.json");
+        console2.log(json);
     }
 }

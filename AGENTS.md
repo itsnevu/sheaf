@@ -1,5 +1,7 @@
-# Raqio project guidance
+# Vexlon project guidance
 
-Before creating or editing any Raqio visual, read [RAQIO_VISUAL_GUIDE.md](RAQIO_VISUAL_GUIDE.md) and view its primary reference image. Follow that guide for topic-specific illustration, right-side blue opacity overlay, white typography/logo, and delivery to Downloads. This applies to social posts, article illustrations, covers, infographics, and video artwork; it does not require changes to unrelated application code.
-
-Keep visual instructions in that single guide. When the user changes the visual direction, update the guide rather than duplicating its rules elsewhere.
+- Product: non-custodial risk layer for perp positions. See README.md for architecture, permission limits and the conservative decisions log.
+- UI copy is Indonesian, dark theme, no emoji. Call Vexlon a risk layer or a tool. `npm run check:copy` enforces banned claims and words.
+- Contracts live in `contracts/` (Foundry). Only `Slicer` may call `OrderSink`. Every order is reduce-only. Never weaken an invariant test to make it pass; fix the design.
+- After changing contracts: `forge test` in `contracts/`, then `npm run abi` at the root.
+- `lancefield/` is a separate app and is not part of Vexlon.

@@ -8,18 +8,24 @@ solc_version = "0.8.24"
 evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
-remappings = [
-    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
-    "forge-std/=lib/forge-std/src/",
-]
+via_ir = true
+remappings = ["forge-std/=lib/forge-std/src/"]
+fs_permissions = [{ access = "read-write", path = "./deployments" }]
 
 [fuzz]
-runs = 256
+runs = 1000
+
+[invariant]
+runs = 2000
+depth = 25
+fail_on_revert = false
+
+[profile.quick.invariant]
+runs = 200
+depth = 25
 
 [rpc_endpoints]
-elysium = "${ELYSIUM_RPC_URL}"
-elysium_mainnet = "${ELYSIUM_MAINNET_RPC_URL}"
+elysium_testnet = "https://testnet-rpc.elysium.kinetiq.xyz"
 
 [lint]
-# block.timestamp comparisons are the intended windows/expiries; events are emitted for every role change.
-exclude_lints = ["block-timestamp", "missing-events-access-control", "reentrancy-events"]
+exclude_lints = ["unsafe-typecast", "block-timestamp", "mixed-case-variable", "mixed-case-function", "screaming-snake-case-immutable", "asm-keccak256", "erc20-unchecked-transfer"]
