@@ -43,7 +43,7 @@ export function Rings({ health, label = true }: { health: number; inner?: number
 
     // base layout, recomputed only when health or size changes
     const build = () => {
-      dpr = Math.min(1.5, window.devicePixelRatio || 1);
+      dpr = Math.min(1.25, window.devicePixelRatio || 1);
       const base = Math.min(el.clientWidth, el.clientHeight || el.clientWidth); // always a true circle
       full = Math.round(base * BLEED);
       c.width = Math.round(full * dpr);
@@ -197,9 +197,12 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       ctx.stroke(bold);
     };
 
+    let lastDraw = 0;
     const frame = (now: number) => {
-      draw(now);
       raf = requestAnimationFrame(frame);
+      if (now - lastDraw < 31) return; // 30 fps is smooth for this motion at half the cost
+      lastDraw = now;
+      draw(now);
     };
     const start = () => {
       if (still || running || !onScreen || document.hidden) return;

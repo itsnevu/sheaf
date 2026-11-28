@@ -40,13 +40,15 @@ export function Parallax() {
     const update = () => {
       raf = 0;
       const vh = window.innerHeight;
-      for (const el of els) {
+      // read every rect first, then write: mixing them forced a layout per element
+      const rects = els.map((el) => el.parentElement!.getBoundingClientRect());
+      els.forEach((el, i) => {
+        const r = rects[i];
+        if (r.bottom < -200 || r.top > vh + 200) return;
         const speed = Number(el.dataset.parallax) || 0;
-        const r = el.parentElement!.getBoundingClientRect();
-        if (r.bottom < -200 || r.top > vh + 200) continue;
         const delta = (r.top + r.height / 2 - vh / 2) * speed;
         el.style.transform = `translate3d(0, ${delta.toFixed(1)}px, 0)`;
-      }
+      });
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();

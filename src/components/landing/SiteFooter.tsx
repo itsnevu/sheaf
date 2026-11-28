@@ -24,7 +24,7 @@ export function SiteFooter() {
     let mx = -1e4, my = -1e4, sx = -1e4, sy = -1e4;
 
     const build = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(1.25, window.devicePixelRatio || 1);
       w = el.clientWidth;
       h = Math.round(w * 0.27);
       c.width = Math.round(w * dpr);
@@ -91,7 +91,8 @@ export function SiteFooter() {
       ctx.stroke(bold);
     };
 
-    const frame = (now: number) => { draw(now); raf = requestAnimationFrame(frame); };
+    let lastDraw = 0;
+    const frame = (now: number) => { raf = requestAnimationFrame(frame); if (now - lastDraw < 31) return; lastDraw = now; draw(now); };
     const start = () => { if (still || running || !onScreen || document.hidden) return; running = true; raf = requestAnimationFrame(frame); };
     const stop = () => { running = false; cancelAnimationFrame(raf); };
     const onMove = (e: PointerEvent) => { const r = c.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; };

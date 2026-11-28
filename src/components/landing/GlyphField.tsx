@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 // with a soft edge, keeping text readable. Ink only. Reduced motion: still frames on scroll.
 
 const INK = "#0b0e14";
-const CELL = 10;
+const CELL = 12;
 const CELL_MOBILE = 13;
 const DEPTH = 0.5; // field scroll speed relative to the page
 const RADIUS = 170;
@@ -41,7 +41,7 @@ export function GlyphField() {
     const ripples: { x: number; y: number; t0: number }[] = [];
 
     const build = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = 1; // background layer: 1x is plenty and keeps rasterising cheap
       w = document.documentElement.clientWidth;
       h = window.innerHeight;
       c.width = Math.round(w * dpr);
@@ -104,12 +104,25 @@ export function GlyphField() {
       }
     };
 
-    const readCalm = () => {
-      calm = [];
-      for (const el of calmEls) {
+    // calm rects are measured in page space only now and then (never every frame, which
+    // forced a layout each frame), then shifted by the scroll position
+    let calmPage: { l: number; t: number; r: number; b: number }[] = [];
+    let calmAt = -1e9;
+    const measureCalm = () => {
+      const sy0 = window.scrollY;
+      calmPage = calmEls.map((el) => {
         const r = el.getBoundingClientRect();
-        if (r.bottom < -CALM_EDGE || r.top > h + CALM_EDGE) continue;
-        calm.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+        return { l: r.left, t: r.top + sy0, r: r.right, b: r.bottom + sy0 };
+      });
+    };
+    const readCalm = (now: number) => {
+      if (now - calmAt > 400) { measureCalm(); calmAt = now; }
+      const sy0 = window.scrollY;
+      calm = [];
+      for (const k of calmPage) {
+        const t0 = k.t - sy0, b0 = k.b - sy0;
+        if (b0 < -CALM_EDGE * 1.4 || t0 > h + CALM_EDGE * 1.4) continue;
+        calm.push({ l: k.l, t: t0, r: k.r, b: b0 });
       }
     };
 
@@ -167,7 +180,7 @@ export function GlyphField() {
       const off = scroll % cell; // glyphs move with the field, not the page
       const row0 = Math.floor(scroll / cell);
       for (let i = ripples.length - 1; i >= 0; i--) if (now - ripples[i].t0 > RIPPLE_MS) ripples.splice(i, 1);
-      readCalm();
+      readCalm(now);
 
       const dots = new Path2D();
       const paths = Array.from({ length: BUCKETS }, () => new Path2D());
@@ -250,9 +263,13 @@ export function GlyphField() {
     };
 
     let running = false;
+    // the field drifts slowly, so 30 fps looks the same and halves the work
+    let lastDraw = 0;
     const frame = (now: number) => {
-      draw(now);
       raf = requestAnimationFrame(frame);
+      if (now - lastDraw < 31) return;
+      lastDraw = now;
+      draw(now);
     };
     const start = () => {
       if (running || document.hidden) return;
@@ -269,7 +286,7 @@ export function GlyphField() {
     const onDown = (e: PointerEvent) => { if (!still) ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() }); };
     const onScroll = () => { if (still) requestAnimationFrame(draw); };
     let rt = 0;
-    const onResize = () => { clearTimeout(rt); rt = window.setTimeout(() => { build(); draw(performance.now()); }, 120); };
+    const onResize = () => { clearTimeout(rt); rt = window.setTimeout(() => { build(); calmAt = -1e9; draw(performance.now()); }, 120); };
     const onVis = () => (document.hidden ? stop() : still ? undefined : start());
 
     build();
