@@ -200,12 +200,12 @@ export function GlyphField() {
           }
           const s = 0.9 + e * cell * 0.3;
           const p = paths[Math.min(BUCKETS - 1, Math.floor(e * BUCKETS))];
-          // about one in eight cells wear a /, \, + or # instead of an x, and the picks drift slowly over
+          // about one in eight cells wear a /, \, + or # instead of an x; the picks stay fixed (no flicker)
           // time so the field never reads as a rigid grid
           const pr = row0 + ri;
           const h0 = Math.sin(ci * 12.9898 + pr * 78.233) * 43758.5453;
           const seed = h0 - Math.floor(h0);
-          const h1 = Math.sin((ci * 7.13 + pr * 3.71) + Math.floor(now * 0.00012 + seed * 9)) * 24634.6345;
+          const h1 = Math.sin((ci * 7.13 + pr * 3.71) + seed * 9) * 24634.6345;
           const pick = h1 - Math.floor(h1);
           if (pick < 0.05) {
             // "/"
