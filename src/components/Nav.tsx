@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAccount, useConnect, useDisconnect, useSwitchChain } from "wagmi";
-import { elysiumTestnet } from "@/lib/config";
+import { appChain } from "@/lib/config";
 import { short } from "@/lib/format";
 
 const LINKS = [
-  ["/", "Risk score"],
+  ["/dashboard", "Risk"],
   ["/position/0", "Position"],
   ["/rules", "Rules"],
   ["/history", "History"],
@@ -21,26 +21,28 @@ export function Nav() {
   const { disconnect } = useDisconnect();
   const { switchChain } = useSwitchChain();
   return (
-    <header className="nav">
+    <header className="nav app-nav">
       <div className="wrap">
-        <Link href="/" className="brand">
+        <Link href="/" className="brand" aria-label="Vexlon home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-mark.webp" alt="" />
-          <span>VEXLON</span>
+          <img src="/logo-mark.webp" alt="" width={34} height={34} />
+          <span>Vexlon</span>
         </Link>
-        <nav className="links">
-          {LINKS.map(([href, label]) => (
-            <Link key={href} href={href} className={path === href || (href !== "/" && path.startsWith(href.split("/").slice(0, 2).join("/"))) ? "on" : ""}>
+        {LINKS.map(([href, label]) => {
+          const base = "/" + href.split("/")[1];
+          const on = path === href || path.startsWith(base + "/") || path === base;
+          return (
+            <Link key={href} href={href} className={`link${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
               {label}
             </Link>
-          ))}
-        </nav>
+          );
+        })}
         {!isConnected ? (
-          <button onClick={() => connectors[0] && connect({ connector: connectors[0] })}>Connect wallet</button>
-        ) : chainId !== elysiumTestnet.id ? (
-          <button onClick={() => switchChain({ chainId: elysiumTestnet.id })}>Switch to Elysium Testnet</button>
+          <button className="outline" onClick={() => connectors[0] && connect({ connector: connectors[0] })}>Connect wallet</button>
+        ) : chainId !== appChain.id ? (
+          <button className="outline" onClick={() => switchChain({ chainId: appChain.id })}>Switch to {appChain.name}</button>
         ) : (
-          <button className="ghost mono" onClick={() => disconnect()}>{short(address)}</button>
+          <button className="outline mono" onClick={() => disconnect()} aria-label="Disconnect wallet">{short(address)}</button>
         )}
       </div>
     </header>

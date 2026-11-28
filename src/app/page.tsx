@@ -1,81 +1,114 @@
-"use client";
-
 import Link from "next/link";
-import { Gate, RiskBar, Stat } from "@/components/ui";
-import { usePortfolio, useFeeBalance } from "@/lib/hooks";
-import { healthLabel } from "@/lib/risk";
-import { pct, px, size, usd } from "@/lib/format";
+import { DotField } from "@/components/landing/DotField";
+import { Rings } from "@/components/landing/Rings";
+import { Demo } from "@/components/landing/Demo";
+import { Ladder } from "@/components/landing/Ladder";
 
-export default function Home() {
+const GITHUB = process.env.NEXT_PUBLIC_GITHUB_URL ?? "https://github.com/itsnevu/sheaf";
+const DOCS = process.env.NEXT_PUBLIC_DOCS_URL ?? `${GITHUB}/blob/vexlon/README.md`;
+
+export default function Landing() {
   return (
     <>
-      <section className="hero">
-        <div>
-          <h1>The rules are locked, not promised.</h1>
-          <p className="lead">Vexlon watches your perp position&apos;s distance to liquidation and acts in stages under the rules you set while your head was cool. Alert, trim, flatten. Nothing more, never all at once.</p>
-          <div className="actions">
-            <Link href="/rules" className="btn">Set your rules</Link>
-            <a href="#risk" className="btn ghost">See your risk</a>
-          </div>
+      <DotField />
+      <a className="skip" href="#main">Skip to content</a>
+      <header className="nav layer">
+        <div className="wrap">
+          <Link href="/" className="brand" aria-label="Vexlon home">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-mark.webp" alt="" width={34} height={34} />
+            <span>Vexlon</span>
+          </Link>
+          <a className="link" href={DOCS}>Docs</a>
+          <a className="link" href={GITHUB}>GitHub</a>
+          <Link className="pill outline" href="/dashboard">Open app</Link>
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.webp" alt="Vexlon" width={440} height={440} />
-      </section>
-      <div className="promise">
-        <div><b>You won't rewrite your own rules in a panic.</b>Loosening a rule waits a 10 minute cooldown. Tightening applies instantly.</div>
-        <div><b>Your money never moves.</b>The contracts hold no margin. The agent can only send reduce-only orders and cannot withdraw.</div>
-        <div><b>Flatten is always there.</b>Closing works in any state, with no cooldown and no fee balance needed.</div>
-      </div>
-      <h2 id="risk" style={{ fontSize: 32, marginTop: 8 }}>Your positions</h2>
-      <Gate>
-        <Overview />
-      </Gate>
-    </>
-  );
-}
+      </header>
 
-function Overview() {
-  const { rows } = usePortfolio();
-  const { balance, fee } = useFeeBalance();
-  const open = rows.filter((r) => r.risk && r.risk.szi !== 0n);
-  const gross = open.reduce((s, r) => s + r.risk!.notional, 0n);
-  const net = open.reduce((s, r) => s + (r.risk!.szi > 0n ? r.risk!.notional : -r.risk!.notional), 0n);
-  const worst = open.reduce((m, r) => (r.risk!.riskBps > m ? r.risk!.riskBps : m), 0n);
-  const actionsLeft = balance !== undefined && fee ? balance / fee : undefined;
+      <main id="main" className="layer">
+        <section className="hero wrap">
+          <div className="stage">
+            <Rings health={100} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="bust" src="/logo.webp" alt="Vexlon mark: a laurelled classical bust" width={720} height={720} fetchPriority="high" />
+          </div>
+          <h1>Reduce risk<br />without closing.</h1>
+          <p className="lead">Vexlon trims and hedges your Hyperliquid perps before the bot gets there. Your funds never leave your account.</p>
+          <div className="row-actions">
+            <Link className="pill" href="/dashboard">Connect wallet</Link>
+            <a className="pill outline" href={DOCS}>Read the docs</a>
+          </div>
+        </section>
 
-  return (
-    <>
-      <div className="grid">
-        <Stat k="Highest risk" v={pct(worst)} sub={healthLabel(worst)} />
-        <Stat k="Gross exposure" v={usd(gross, 0)} />
-        <Stat k="Net exposure" v={usd(net, 0)} />
-        <Stat k="Fee balance" v={balance !== undefined ? usd(balance) : "-"} sub={actionsLeft !== undefined ? `covers ${actionsLeft} actions` : undefined} />
-      </div>
-      {actionsLeft === 0n && open.length > 0 ? (
-        <div className="alert bad">Fee balance is empty. Keepers stop executing for you. Positions stay intact but are no longer watched. Top up on the Rules page.</div>
-      ) : null}
-      <div className="card scroll">
-        <h2>Positions</h2>
-        <table>
-          <thead>
-            <tr><th>Market</th><th>Size</th><th>Mark</th><th>Liquidation</th><th>Distance to liq.</th><th>Risk</th><th>Rule</th></tr>
-          </thead>
-          <tbody>
-            {rows.map(({ market, risk, state }) => (
-              <tr key={market.id}>
-                <td><Link href={`/position/${market.id}`}>{market.symbol}</Link></td>
-                <td>{risk ? size(risk.szi) : "-"}</td>
-                <td>{risk ? px(risk.markPx) : "-"}</td>
-                <td>{risk && risk.liqPx ? px(risk.liqPx) : "-"}</td>
-                <td>{risk && risk.szi !== 0n ? pct(risk.distanceBps) : "-"}</td>
-                <td style={{ minWidth: 120 }}>{risk && risk.szi !== 0n ? <><RiskBar bps={risk.riskBps} /><span className="hint">{healthLabel(risk.riskBps)} ({pct(risk.riskBps)})</span></> : "-"}</td>
-                <td>{state?.exists ? <span className={`pill ${state.armed ? "ok" : "warn"}`}>{state.armed ? "Armed" : "Not armed"}</span> : <Link href={`/rules?asset=${market.id}`}>Set up</Link>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="hint">Risk score: 0% at 30% or more distance to liquidation, rising linearly to 100% when price touches the liquidation price.</p>
-      </div>
+        <section className="section wrap rule-top" aria-labelledby="demo-h">
+          <h2 id="demo-h" className="sr-only">Live demo</h2>
+          <Demo />
+        </section>
+
+        <section className="section wrap rule-top" aria-labelledby="steps-h">
+          <h2 id="steps-h">Three steps.</h2>
+          <div className="grid3">
+            <article className="card" data-dotform tabIndex={0}>
+              <div className="step-n">1</div>
+              <h3>Set rules</h3>
+              <p>Pick the distance to liquidation where each action starts, and how big and how far apart each slice is.</p>
+            </article>
+            <article className="card" data-dotform tabIndex={0}>
+              <div className="step-n">2</div>
+              <h3>Arm</h3>
+              <p>Lock it. Tightening applies at once; loosening waits ten minutes, so you won&apos;t rewrite your own rules in a panic.</p>
+            </article>
+            <article className="card" data-dotform tabIndex={0}>
+              <div className="step-n">3</div>
+              <h3>It acts</h3>
+              <p>A keeper triggers one paced slice at a time on your own account, only when your rule says so.</p>
+            </article>
+          </div>
+        </section>
+
+        <section className="section wrap rule-top" aria-labelledby="ladder-h">
+          <h2 id="ladder-h">The action ladder.</h2>
+          <p className="lead">Four rungs, lightest first. Each one only fires at its own distance and clears again past a tolerance band.</p>
+          <Ladder />
+        </section>
+
+        <section className="section wrap rule-top" aria-labelledby="limits-h">
+          <h2 id="limits-h">Honest limits.</h2>
+          <div className="limits">
+            <p><b>No promise of profit.</b> Vexlon reduces exposure on your terms. Trimming and hedging cost money, and a position you trimmed can still lose.</p>
+            <p><b>You can still be liquidated.</b> If price gaps through your thresholds faster than slices can run, Hyperliquid's own liquidation engine can reach you first.</p>
+            <p><b>Hedging needs spare margin.</b> A hedge opens a new position. If your account has no free margin, the hedge is blocked and you are told why.</p>
+            <p><b>Keepers can get orders wrong.</b> A keeper can be late, absent, or fill at a worse price within your slippage bound. It cannot act outside your rule or move your funds.</p>
+            <p><b>Every action has a fee.</b> A small USDC fee per executed action, paid from a balance you prefund and can withdraw at any time.</p>
+          </div>
+        </section>
+
+        <section className="section wrap" aria-label="Built with">
+          <div className="strip">
+            <span>Hyperliquid</span>
+            <span>Elysium</span>
+            <span>Kinetiq</span>
+          </div>
+        </section>
+
+        <section className="section wrap" style={{ textAlign: "center" }} aria-labelledby="close-h">
+          <h2 id="close-h">Your rules, locked before the panic.</h2>
+          <div className="row-actions" style={{ justifyContent: "center" }}>
+            <Link className="pill" href="/dashboard">Open app</Link>
+          </div>
+        </section>
+      </main>
+
+      <footer className="wrap foot rule-top layer">
+        <span className="brand">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark.webp" alt="" width={28} height={28} />
+          <span>Vexlon</span>
+        </span>
+        <a href={GITHUB}>GitHub</a>
+        <a href={DOCS}>Docs</a>
+        <span>Not audited yet.</span>
+      </footer>
     </>
   );
 }

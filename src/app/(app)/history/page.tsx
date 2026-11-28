@@ -48,11 +48,11 @@ function History() {
 
   return (
     <>
-      <div className="card">
+      <div className="card" data-dotform>
         <b>{rows.length}</b> actions recorded. Trims removed {usd(trimmed, 0)} of notional as positions neared liquidation.
       </div>
-      <div className="card scroll">
-        {q.isLoading ? <p className="muted">Loading...</p> : rows.length === 0 ? <p className="muted">No actions yet.</p> : (
+      <div className="card scroll" data-dotform>
+        {q.isLoading ? <p>Loading...</p> : rows.length === 0 ? <p>No actions yet.</p> : (
           <table>
             <thead><tr><th>Time</th><th>Market</th><th>Action</th><th>Size</th><th>Price</th><th>Distance then</th><th>Triggered by</th><th>Tx hash</th></tr></thead>
             <tbody>
@@ -68,7 +68,7 @@ function History() {
                     <td>{r.action === 4 && self ? "-" : px(r.px ?? 0n)}</td>
                     <td>{r.distanceBps ? pct(r.distanceBps) : "-"}</td>
                     <td>{self ? "you" : "keeper"}</td>
-                    <td className="mono">{link ? <a href={link} target="_blank" rel="noreferrer">{r.hash.slice(0, 18)}...</a> : <span title={r.hash}>{r.hash.slice(0, 18)}...</span>}</td>
+                    <td className="mono"><a href={link} target="_blank" rel="noreferrer">{r.hash.slice(0, 18)}...</a></td>
                   </tr>
                 );
               })}

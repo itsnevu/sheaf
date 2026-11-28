@@ -7,17 +7,20 @@
 // from RuleSet events).
 import { createPublicClient, createWalletClient, http, parseAbiItem, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { readFileSync } from "node:fs";
-
-const dep = JSON.parse(readFileSync("contracts/deployments/elysium-testnet-99801.json", "utf8"));
+import { readFileSync, existsSync } from "node:fs";
+const MAIN = "contracts/deployments/elysium-mainnet-99901.json";
+const TEST = "contracts/deployments/elysium-testnet-99801.json";
+const depPath = process.env.DEPLOYMENT ?? (existsSync(MAIN) ? MAIN : TEST);
+const dep = JSON.parse(readFileSync(depPath, "utf8"));
 const slicerAbi = JSON.parse(readFileSync("contracts/out/Slicer.sol/Slicer.json", "utf8")).abi;
 const rulesAbi = JSON.parse(readFileSync("contracts/out/Rules.sol/Rules.json", "utf8")).abi;
 
-const rpc = process.env.RPC_URL ?? "https://testnet-rpc.elysium.kinetiq.xyz";
-const chain = defineChain({ id: 99801, name: "Elysium Testnet", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } });
+const chainId = Number(dep.chainId ?? 99801);
+const rpc = process.env.RPC_URL ?? (chainId === 99901 ? "https://rpc.elysium.kinetiq.xyz" : "https://testnet-rpc.elysium.kinetiq.xyz");
+const chain = defineChain({ id: chainId, name: chainId === 99901 ? "Elysium" : "Elysium Testnet", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } });
 const pub = createPublicClient({ chain, transport: http(rpc) });
 const key = process.env.KEEPER_PRIVATE_KEY;
-if (!key) throw new Error("KEEPER_PRIVATE_KEY kosong");
+if (!key) throw new Error("KEEPER_PRIVATE_KEY is empty");
 const account = privateKeyToAccount(key);
 const wallet = createWalletClient({ chain, transport: http(rpc), account });
 const interval = Number(process.env.INTERVAL_MS ?? 15000);
@@ -57,10 +60,14 @@ async function tryCall(fn, user, asset) {
 
 async function tick() {
   for (const [user, asset] of await targets()) {
+    // a due hedge leg is closed first, even when the rule was disarmed
+    const due = await pub.readContract({ address: dep.Slicer, abi: slicerAbi, functionName: "unhedgeDue", args: [user, asset] }).catch(() => false);
+    if (due && (await tryCall("unhedge", user, asset))) continue;
     const armed = await pub.readContract({ address: dep.Rules, abi: rulesAbi, functionName: "isArmed", args: [user, asset] });
     if (!armed) continue;
-    // heaviest rung first; each call is one paced slice
+    // then the heaviest rung; each call is one paced slice
     if (await tryCall("autoFlatten", user, asset)) continue;
+    if (await tryCall("hedge", user, asset)) continue;
     if (await tryCall("trim", user, asset)) continue;
     await tryCall("alert", user, asset);
   }

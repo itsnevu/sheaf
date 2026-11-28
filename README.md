@@ -1,202 +1,172 @@
 # Vexlon
 
-A non-custodial risk layer for perp positions on HyperCore. Vexlon watches a position's distance to liquidation and responds in stages under rules the user locks in advance. Vexlon never holds anyone's funds.
+A non-custodial risk layer for perp positions on HyperCore. Vexlon watches a position's distance to liquidation and responds in stages under rules the user locks in advance. It never holds anyone's funds.
 
-- You won't rewrite your own rules in a panic: loosening waits a 10 minute cooldown, tightening applies instantly.
-- Your money never moves: the contracts hold no margin, and the agent can only send reduce-only orders.
+- You won't rewrite your own rules in a panic: loosening waits a 10 minute cooldown, tightening applies at once.
+- Your funds never leave your account: the contracts hold no margin, and the agent on your HyperCore account is trade-only.
 
-Vexlon does not remove liquidation risk and guarantees no outcome. It is a tool.
+Vexlon does not remove liquidation risk and promises no outcome. It is a tool. **Not audited yet.**
+
+## Mainnet status (probe result)
+
+`contracts/script/probe.sh` checks every mainnet dependency and writes [MAINNET_STATUS.md](MAINNET_STATUS.md). Last run on Elysium mainnet (99901):
+
+| Dependency | Status |
+| --- | --- |
+| USDC `0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65` | live, symbol `USDC`, 6 decimals |
+| Safe 1.3.0 (proxy factory, L2 singleton, fallback handler) | live |
+| Read precompile (position, markPx, perpAssetInfo, accountMarginSummary) | **missing** |
+| ElysiumCoreWriter predeploy | **missing**, address not published |
+
+**Verdict: blocked.** `DeployMainnet.s.sol` refuses to run until the probe passes. Kinetiq's docs place the read precompile and ElysiumCoreWriter in an ArbOS upgrade about four weeks after the 9 November 2026 mainnet. Nothing is deployed to mainnet, so there are no addresses to list yet; they will be written to `contracts/deployments/elysium-mainnet-99901.json` and copied here by the deploy.
 
 ## Status
 
 | Part | Status |
 | --- | --- |
-| Contracts (8 + 2 mocks) | Build green |
-| Unit, scenario, fork tests | 69 green (see "Running") |
-| Invariants (6 required + 1 extra) | 2,000 runs x 25 depth, green |
-| UI (Next.js + wagmi + viem, English) | Build green |
-| Mainnet 99901 | **Not ready.** See "Mainnet readiness". |
+| Contracts | 12 contracts, 1,134 nSLOC, build green |
+| Tests | 110 pass, 1 skipped by design (live precompile read, runs once it ships) |
+| Invariants | 11, each 2,000 runs x depth 25, with a reachability test proving hedges and unhedges are exercised |
+| Fork tests | Elysium testnet (99801): full flow and every hedge scenario. Elysium mainnet (99901): USDC check, deploy refusal, full deploy path with Safe and timelock |
+| UI | Landing plus app, typecheck, vitest, copy check and build green. Lighthouse mobile: performance 89, accessibility 100 |
+| Mainnet | Blocked on the read precompile and ElysiumCoreWriter (see above) |
 
-## Mainnet readiness
-
-Checked on 29 Nov 2026 against Elysium mainnet (99901): **not ready to deploy.**
-
-| Blocker | Detail |
-| --- | --- |
-| No read precompile on 99901 | Candidate addresses (`0x...0800`, `0x...0806`) have no code and return empty data. `PrecompileHealthBackend` is a stub that reverts. |
-| No CoreWriter on 99901 | `0x3333...3333` has no code. `CoreWriterOrderBackend` is a stub that reverts. |
-| Only the mock path works | Without the two above, a mainnet deploy could only point at `MockCore`, a simulated core. Its positions are not real positions. Presenting that on mainnet as protection would be misleading, so the deploy script refuses any chain other than 99801. |
-| USDC address incomplete | Only `0xb47c...0B65` is known. The full address must be supplied, not guessed. |
-| No independent audit | The contracts have tests and invariants, not an audit. |
-| Single-key admin | Admin is one EOA. For mainnet it should be a multisig: it controls the 48h backend flag and market listing. |
-
-What has to happen before mainnet, in order:
-1. Elysium publishes the read precompile and ElysiumCoreWriter ABIs and addresses.
-2. Implement the two real backends (see "What to replace when the real ABI ships") and add fork tests that run against the real precompile.
-3. Get the full USDC address, set a multisig admin, get an independent audit.
-4. Add a mainnet deploy script that deploys **without** `MockCore` and wires the routers straight to the real backends.
+More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUILD_LOG.md).
 
 ## Architecture
 
 ```
-             user                               keeper (anyone the user grants)
-               |                                    |
-   Rules  <----+  (rules, arm, cooldown)            |  alert / trim / autoFlatten
-   Permission <+  (keeper scopes, revoke)           v
-   FeeEscrow  <+  (USDC fee balance)  <--------  Slicer  ---- readFresh ---->  HealthSource (permanent address)
-               |                       charge       |                              |-- mock: MockCore
-               +-- flatten(...) ------------------->|                              '-- real: PrecompileHealthBackend (stub)
-                   (always available)               |
+            user                                keeper (anyone the user grants a scope)
+              |                                     |  alert / trim / hedge / autoFlatten / unhedge / portfolioTrim
+  Rules <-----+ (rules, arm, cooldown)              v
+  Permission <+ (keeper scopes, revoke)          Slicer ---- readFresh ---> HealthSource (permanent) --> HealthSourceReal --> read precompile
+  FeeEscrow <-+ (USDC fee balance) <-- charge ---   |
+              +-- flatten / unhedge (any state) --->|
                                                     v  the only order path
-                                                OrderSink (permanent address)
-                                                    |-- mock: MockCore
-                                                    '-- real: CoreWriterOrderBackend (stub)
-   RiskScore (view)  ---- reads ----> HealthSource
-   MarketRegistry    ---- whitelist, notional cap, leverage cap
+                                                 OrderSink (permanent) --> OrderSinkReal --> ElysiumCoreWriter --> user's HyperCore account
+  RiskScore (view): per position, portfolio score, weakest first
+  MarketRegistry: whitelist, notional cap, leverage cap
+  Admin of everything: VexlonTimelock (48h) owned by a 2-of-3 Safe
 ```
 
 | Contract | Responsibility |
 | --- | --- |
-| `Permission.sol` | Agents per user, scopes (alert, trim, flatten), expiry, instant revoke |
-| `Rules.sol` | Rule and bound validation, rule hash, arm/disarm, two rigidity levels, 10 minute cooldown |
-| `Slicer.sol` | The slice(size, step, delay) primitive. One call = at most one slice. The only caller of OrderSink |
-| `HealthSource.sol` | Permanent `IHealthSource` + real backend stub. Refuses data older than 3 seconds |
-| `OrderSink.sol` | Permanent `IOrderSink` + real backend stub. Only Slicer may call it |
-| `FeeEscrow.sol` | Per-user USDC fee balance, charged only when an action actually runs, paid to the keeper |
-| `RiskScore.sol` | Distance to liquidation and risk score of one position, view only |
-| `MarketRegistry.sol` | Market whitelist, notional cap, leverage cap. Admin can only tighten |
-| `mocks/MockCore.sol` | Simulated perp core: health and order backend in one, with trade-only agent approval |
-| `mocks/MockUSDC.sol` | 6-decimal test USDC, only when no real USDC address is given |
+| `Permission.sol` | Keeper agents per user, scopes, expiry, instant revoke |
+| `Rules.sol` | Rule hash, bound validation, arm/disarm, loose/locked rigidity, 10 minute loosening cooldown |
+| `Slicer.sol` | slice(size, step, delay). One slice per call. The only caller of OrderSink |
+| `HealthSource.sol` | Permanent `IHealthSource`. Refuses data older than 3 seconds |
+| `OrderSink.sol` | Permanent `IOrderSink`. Only the Slicer may call it |
+| `real/HealthSourceReal.sol` | Reads HyperCore positions, mark, asset info and margin from the read precompile; computes liquidation price |
+| `real/OrderSinkReal.sol` | Encodes IOC limit orders for ElysiumCoreWriter on the user's own account |
+| `FeeEscrow.sol` | Prepaid USDC fees, charged only when an action runs, paid to the keeper |
+| `RiskScore.sol` | View only: distance, risk, portfolio score, weakest-first ranking |
+| `MarketRegistry.sol` | Whitelist and caps. Bootstrap once, then admin only; caps only tighten |
+| `VexlonTimelock.sol` | 48h queue for every admin call, owned by the Safe |
+| `lib/BackendRouter.sol` | Permanent address; backend swap waits 48h |
+| `mocks/MockCore.sol`, `mocks/MockUSDC.sol` | Test fixtures and testnet only. Never on the mainnet path |
 
-### Rules
+### The ladder
 
-v1 actions: **alert**, **partial trim**, **staged flatten**. Active by default: alert and trim.
+| Rung | Default distance | What it does |
+| --- | --- | --- |
+| Warn | 20% | On-chain alert, no order |
+| Trim | 15% | Reduce-only slice of 10% of the position, then a pause |
+| Hedge | 10% (off by default) | Opposite position on another market, capped at 70% of the main leg, auto-unhedge installed in the same step |
+| Flatten | 5% (off by default) | Linear reduce-only slices until the position is gone |
 
-Each threshold is a distance from mark price to liquidation price (bps of mark). An action fires when `distance <= threshold` and clears only once `distance >= threshold + tolerance band`. The tolerance band is mandatory (0.25% to 20%).
+An action fires when `distance <= threshold` and clears once `distance >= threshold + tolerance band`. The band is mandatory.
 
-| Bound | Value |
-| --- | --- |
-| Step per slice | 1% to 50% of the position |
-| Delay between slices | 60 seconds to 1 day |
-| Steps per UTC day | 1 to 96, counted for alert and trim |
-| Total trim | up to the rule's notional cap, never above the market cap |
-| Slippage | 0.01% to 5%, IOC orders |
-| Minimum slice | 1 USDC notional |
-
-Rigidity:
-- **Locked (default)**: tightening applies instantly. Anything else, including disarm and switching to Loose, is queued for 10 minutes. The current rule keeps working while the change waits.
-- **Loose**: every change applies instantly.
-
-Flatten is always available: the user's `Slicer.flatten` works in any state (locked or unarmed rule, zero fee balance, stale data, health source down, market disabled), with no cooldown, and it never disarms the rule.
+Auto-unhedge closes the hedge leg when distance is back above the hedge threshold plus band, when the rule is disarmed or hedging is switched off, when the main leg is closed, or at the rule's deadline (1 hour to 7 days). The user can close it at any time, in any state.
 
 ## Permission limits
 
-- The only action Vexlon can send to the core is an **IOC reduce-only order**. Vexlon never opens or increases a position.
-- `OrderSink` accepts calls only from `Slicer`, bound once at deploy and never changeable.
-- The user approves `OrderSink` as a **trade-only** agent on their own core account. The agent has no withdraw, transfer or approve action. In MockCore that approval allows `submit` and nothing else.
-- Keepers get scopes (alert / trim / flatten) per user via `Permission`, optionally with an expiry, revocable instantly at any time.
-- A keeper can only trigger slices the user's rule actually triggers, with delay, daily limit and notional cap enforced on-chain.
-- The contracts never hold margin. The only tokens held are fee balances in `FeeEscrow`, which the user can withdraw at any time.
-- The admin can only: list markets or tighten their caps, disable a market (flatten keeps working), and switch the health/order backend through a public 48 hour timelock. The admin cannot touch user rules, permissions or balances.
+- Vexlon sends IOC limit orders only. No withdraw, transfer or approve exists anywhere in it.
+- Every order is reduce-only, except the slice that opens a hedge leg.
+- Orders land on the user's own HyperCore account through an API agent the user approves. HyperCore enforces that this agent can place and cancel orders but never withdraw or transfer. The user can revoke it with one native HyperCore action.
+- `OrderSink` only accepts the `Slicer`, bound once at deploy.
+- Keepers hold scopes per user in `Permission` and can be revoked at once.
+- Contracts never hold margin. The only tokens held are fee balances in `FeeEscrow`, withdrawable at any time.
+- Admin (timelock, 48h, Safe 2-of-3) can list markets, tighten caps, disable markets, and swap the read or order backend (48h in the timelock plus 48h in the router). It cannot touch rules, permissions, positions or fee balances.
 
 ## Keeper trust
 
-A keeper is trusted for **one thing only: showing up on time**. Direction, size and timing are enforced by the contracts. At worst a misbehaving keeper can:
-- trigger slices that are valid under the rule you locked, and collect the per-action fee;
-- trigger nothing.
+A keeper is trusted for one thing: showing up. It can trigger slices your locked rule allows and collect the per-action fee, or trigger nothing. It cannot act outside thresholds, skip pacing, exceed caps, act on stale data, or move funds.
 
-A keeper cannot act outside thresholds, skip delays or daily limits, exceed the notional cap, execute on stale data, or move funds.
-
-### If the keeper dies
-
-The position stays intact and simply stops being watched. No orders are sent, no fee is charged, the rule stays armed, and margin is untouched (tested in `test_keeperDead_positionIntact`). The user can still:
-- flatten at any time from the UI or directly via `Slicer.flatten`;
-- trigger `trim`, `alert`, `autoFlatten` themselves (no fee), since a user is always permitted on their own position;
-- appoint another keeper.
-
-Anyone can run a keeper: `KEEPER_PRIVATE_KEY=0x... npm run keeper`.
+**If the keeper dies:** positions stay intact and simply stop being watched. No orders, no fees, the rule stays armed, margin untouched (`test_keeperDead_positionIntact`). You can still flatten, unhedge, trigger any rung yourself without a fee, or appoint another keeper. Anyone can run one: `KEEPER_PRIVATE_KEY=0x... npm run keeper`.
 
 ## What to replace when the real ABI ships
 
-The `HealthSource` and `OrderSink` addresses never change; only the backend behind them does.
+Kinetiq has not published the precompile addresses or the ElysiumCoreWriter ABI. The real backends are written in full against the best public layout and are tested against stand-ins etched at the candidate addresses. When the ABI ships:
 
-1. **`contracts/src/HealthSource.sol` -> `PrecompileHealthBackend`**
-   - Replace `POSITION_PRECOMPILE` and `MARK_PRECOMPILE` with the official precompile addresses.
-   - Implement `position(account, asset)`: `staticcall` the precompile, decode per the official ABI, and fill `PositionData`: `szi`, `entryPx`, `markPx`, `liqPx`, `marginUsed`, `accountValue`, `updatedAt`.
-   - Convert units to Vexlon's convention: size 1e8, price 1e8, USD 1e6. Hyperliquid-style precompiles use per-asset `szDecimals`, so a per-market decimals table (or a metadata precompile read) is needed.
-   - `updatedAt`: if the precompile reads the latest L1 state in the same block, use `block.timestamp`. If an L1 timestamp is available, use it so the 3 second bound stays meaningful.
-   - If the precompile does not return `liqPx`, compute it from account value and per-asset maintenance margin (see `MockCore._liq` for the formula).
-2. **`contracts/src/OrderSink.sol` -> `CoreWriterOrderBackend`**
-   - Replace `CORE_WRITER` with the ElysiumCoreWriter address.
-   - Make `submit` encode **only** an IOC reduce-only limit order in the official layout (version, action id, asset, isBuy, limitPx, sz, reduceOnly, TIF=IOC, cloid), then call `sendRawAction`. Convert `limitPx` and `sz` to core decimals.
-   - Confirm how an order is attributed to the user's account: most likely `OrderSink` must be an agent/API wallet approved by the user on the core. The UI approval step (`MockCore.approveAgent`) is replaced by the official agent approval action.
-   - Keep the `msg.sender == router` check.
-3. **Deploy the real backends**, then on each router: `queueFlag(true, <backend>)`, wait 48 hours, `applyFlag()`.
-4. **UI**: the `/sim` page and the `MockCore` calls (agent approval, faucet) are replaced by the real core flow. `src/lib/config.ts` stays.
-5. **Tests**: add fork tests that use the real backends once the precompile is live. The mock unit tests remain valid.
+1. Put the addresses in `contracts/config/mainnet.json`.
+2. `HealthSourceReal`: confirm the L1Read layout for `position`, `markPx`, `perpAssetInfo`, `accountMarginSummary`; confirm that a stale native read reverts (otherwise stamp `updatedAt` from the response's HyperCore timestamp); confirm the maintenance margin rule.
+3. `OrderSinkReal`: replace `IElysiumCoreWriter.sendRawAction(account, action)` with the published signature and the account binding (bind once, registrar).
+4. Run `contracts/script/probe.sh`. When it says READY, run `DeployMainnet.s.sol`.
 
-Unchanged: `Slicer`, `Rules`, `Permission`, `FeeEscrow`, `RiskScore`, `MarketRegistry`, the `HealthSource` and `OrderSink` addresses, the ABI used by the UI and integrators.
+`Slicer`, `Rules`, `Permission`, `FeeEscrow`, `RiskScore`, `MarketRegistry` and the router addresses do not change.
 
-## Conservative decisions (from ambiguous spec points)
+## Conservative decisions
 
 | Ambiguity | Decision |
 | --- | --- |
-| USDC address given truncated (`0xb47c...0B65`) | Deploy reads the full `USDC_ADDRESS` from env. Empty means a 6-decimal test USDC is deployed (testnet only). Never guessed. |
-| "Stake" in USDC is undefined | Not built. Only a prepaid fee balance. Users can lose nothing to Vexlon beyond the per-action fee. |
-| Who receives the fee | The keeper that executed the action. No treasury, no developer capital. Actions the user triggers themselves are not charged. |
-| Mock/real feature flag | Held by the admin, but every change goes through a public 48 hour timelock. |
-| Order direction | Every order is reduce-only. Vexlon never opens a position. |
-| An automated flatten that has started | Runs to zero even if distance improves, in linear slices (25% of the starting size). A manual user flatten ends the automated run. |
-| Daily limit | Counts alert and trim. Flatten is exempt so the exit is never blocked; it is still bound by the delay. |
-| Notional cap when a rule changes | Each rule version gets its own trim budget. Lowering the cap is loosening, so it waits the cooldown. |
-| When a cut is counted | When the order is sent (intent), not when filled. Fills can only be smaller, so `sum(cuts) <= cap` holds. |
-| Stale health data | The 3 second bound is inclusive. Future timestamps and a zero mark are also refused. |
-| What triggers read | Distance to liquidation price, not PnL, since that is what decides liquidation. |
-| UI margin warning | "Thin" when free margin is under 25% of margin in use. "Critical" when free margin is zero or the position is already inside its trim threshold. |
-| One user, many markets | At most 8 markets and 8 keepers per user, so loops stay bounded. |
-| Mainnet | Not deployed. See "Mainnet readiness". |
+| USDC address | Taken from Kinetiq's contract addresses page and verified on-chain (symbol, decimals). Deploy fails on a mismatch. |
+| Precompile layout and ElysiumCoreWriter ABI | Not published. Backends implement the public L1Read and CoreWriter layouts, isolated behind routers so a wrong guess costs a 48h swap, not a redeploy. The mainnet deploy refuses until both answer on-chain. |
+| Third-party shims at look-alike addresses | Not used. They are fed by a third-party keeper, not by the chain. |
+| `0x3333...3333` | HyperEVM's CoreWriter, not Elysium's. Not probed. |
+| Admin | Safe 1.3.0 exists on 99901, so a fresh 2-of-3 Safe; it owns a 48h timelock that administers everything. |
+| Which parameter changes wait 48h | All of them, including tightening a market cap and disabling a market, since both can affect users' rules. |
+| Liquidation price | Computed. Cross margin approximates other legs' maintenance with this asset's rate plus 10%, so triggers err early. |
+| Hedge ratio | Max 70%. Hedge blocked, with a clear message, when free margin cannot carry it. |
+| Hedge exit | Auto-unhedge mandatory, installed in the same step; deadline at most 7 days; the user can always close it. |
+| Started automated flatten | Runs to zero even if distance improves; a manual flatten ends it. |
+| Daily limit | Counts alert, trim, hedge. Flatten and unhedge are exempt so the exit is never blocked. |
+| Notional cap on rule change | Each rule version has its own trim budget; lowering the cap is loosening and waits the cooldown. |
+| Block space | Elysium blocks are 0.12 s, so pacing is a risk choice (minimum 10 s between slices), not a block-space workaround. |
+| Funding per day in the UI | From Hyperliquid's public hourly funding, times 24. Shown as an estimate; nothing on-chain depends on it. |
+| Fee recipient | The keeper that executed the action. No treasury. Self-triggered actions carry no fee. |
 
 ## Running
 
 ```bash
-# contracts
 cd contracts
 git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std   # once
 forge build
-forge test                       # unit, scenario, fork (testnet RPC), invariants at 2,000 runs
-FOUNDRY_PROFILE=quick forge test # invariants at 200 runs for fast iteration
+forge test                        # everything, invariants at 2,000 runs, fork tests use public RPCs
+FOUNDRY_PROFILE=quick forge test  # invariants at 200 runs
+./script/probe.sh                 # mainnet dependencies -> MAINNET_STATUS.md
 
-# UI
 cd ..
 npm install
-npm run abi          # copy ABI + deployed addresses into src/lib
+npm run abi          # ABIs and the deployment into src/lib
 npm run dev          # http://localhost:3000
-npm test             # vitest: UI risk math matches the contracts
+npm test             # vitest
 npm run check:copy   # banned claims, emoji, old name
 ```
 
-### Testnet deploy (99801)
+### Mainnet deploy (blocked until the probe passes)
 
 ```bash
-# contracts/.env.deploy.local (gitignored)
-DEPLOY_PRIVATE_KEY=0x...
-USDC_ADDRESS=0x...   # optional, full address
-
-cd contracts && ./deploy-testnet.sh
+cd contracts
+SAFE_OWNERS=0xOwnerA,0xOwnerB,0xOwnerC \
+forge script script/DeployMainnet.s.sol --rpc-url https://rpc.elysium.kinetiq.xyz \
+  --private-key $DEPLOY_PRIVATE_KEY --broadcast
 ```
 
-The script refuses any chain other than 99801 and writes the address file only on a real broadcast.
+### Testnet
 
-### UI routes
+`deploy-testnet.sh` deploys to 99801 with `MockCore` standing in for HyperCore, because the precompile and ElysiumCoreWriter do not exist there either. The app's `/sim` page only works on testnet.
+
+### Routes
 
 | Route | Content |
 | --- | --- |
-| `/` | Risk score of every position, exposure, fee balance, empty-fee warning |
-| `/position/[asset]` | Health, distance to liquidation, free margin and warning, active rule, rigidity, flatten |
-| `/rules` | Rule form: thresholds per action, tolerance band, step, delay, daily limit, cap, slippage, rigidity. Cooldown queue. Agent approval, fee balance, keeper |
-| `/history` | Action history: time, action, size, price, distance then, trigger, tx hash |
-| `/sim` | Testnet only: margin and positions on the simulated core, test USDC |
+| `/` | Landing: dot engine, halftone rings, live health demo, ladder, honest limits |
+| `/dashboard` | Portfolio score, exposure, weakest-first positions, fee balance |
+| `/position/[asset]` | Health, distance to liquidation, free margin warning, active rule, hedge leg, flatten and unhedge |
+| `/rules` | Rule form with hedge preview: net exposure after hedge, funding per day, margin block. Agent approval, fees, keeper |
+| `/history` | Actions with time, size, price, distance, trigger and tx hash |
+| `/sim` | Testnet only |
 
 ## Out of scope for v1
 
-Hedging, combined portfolio, integrator registry, token, governance, vault, pool, LP, auto-entry into new positions, spot, lending, copy-trading.
+Token, governance, vault, pool, LP, auto-entry into new positions, spot, lending, RWA, tax, copy-trading.

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { parseUnits } from "viem";
-import { Gate } from "@/components/ui";
-import { addr, MARKETS } from "@/lib/config";
+import { Gate, Notice } from "@/components/ui";
+import { addr, MARKETS, isTestnet } from "@/lib/config";
 import { mockCoreAbi, mockUSDCAbi } from "@/lib/abi";
 
 /// Testnet only. The read precompile and CoreWriter are not live yet, so Vexlon runs against a
@@ -13,13 +13,17 @@ export default function SimPage() {
   return (
     <>
       <h1>Testnet simulation</h1>
-      <div className="alert info">
+      <Notice level="info">
         The Elysium read precompile and CoreWriter are not live yet. On testnet, Vexlon reads from and sends orders to a simulated core (MockCore).
-        Margin here is simulated bookkeeping, not tokens. Prices are moved by the testnet operator.
-      </div>
-      <Gate>
-        <Sim />
-      </Gate>
+        Margin here is simulated bookkeeping, not tokens. Prices are moved by the testnet operator. This page does nothing on mainnet.
+      </Notice>
+      {isTestnet ? (
+        <Gate>
+          <Sim />
+        </Gate>
+      ) : (
+        <Notice level="thin">The app is pointed at mainnet. The simulator only exists on testnet.</Notice>
+      )}
     </>
   );
 }
@@ -36,9 +40,9 @@ function Sim() {
   const delta = parseUnits(sz || "0", 8) * (long ? 1n : -1n);
 
   return (
-    <div className="card">
+    <div className="card" data-dotform>
       <h2>1. Simulated margin</h2>
-      <div className="actions">
+      <div className="row-actions">
         <input style={{ maxWidth: 160 }} type="number" value={margin} onChange={(e) => setMargin(e.target.value)} />
         <button disabled={busy} onClick={() => writeContract({ address: addr.MockCore!, abi: mockCoreAbi, functionName: "faucetMargin", args: [parseUnits(margin || "0", 6)] })}>Add margin</button>
       </div>
@@ -48,16 +52,16 @@ function Sim() {
         <label>Side<select value={long ? "l" : "s"} onChange={(e) => setLong(e.target.value === "l")}><option value="l">Long</option><option value="s">Short</option></select></label>
         <label>Size<input type="number" step="0.01" value={sz} onChange={(e) => setSz(e.target.value)} /></label>
       </div>
-      <div className="actions">
+      <div className="row-actions">
         <button disabled={busy || delta === 0n} onClick={() => writeContract({ address: addr.MockCore!, abi: mockCoreAbi, functionName: "openPosition", args: [asset, delta] })}>Open position</button>
       </div>
       <h2 style={{ marginTop: 18 }}>3. Test USDC for the fee balance</h2>
-      <div className="actions">
+      <div className="row-actions">
         <button disabled={busy || !address} onClick={() => writeContract({ address: addr.USDC!, abi: mockUSDCAbi, functionName: "mint", args: [address!, 20_000_000n] })}>Get 20 test USDC</button>
       </div>
       <p className="hint">Works only when the deploy used test USDC. Then continue on the Rules page.</p>
       {hash ? <p className="hint mono">tx {hash}</p> : null}
-      {error ? <p className="hint" style={{ color: "var(--bad)" }}>{error.message.split("\n")[0]}</p> : null}
+      {error ? <p className="hint">{error.message.split("\n")[0]}</p> : null}
     </div>
   );
 }

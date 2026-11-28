@@ -9,6 +9,9 @@ for (const n of names) {
 }
 writeFileSync("src/lib/abi.ts", out);
 
-const dep = "contracts/deployments/elysium-testnet-99801.json";
-writeFileSync("src/lib/deployment.json", existsSync(dep) ? readFileSync(dep, "utf8") : "{}\n");
+// Mainnet deployment wins; the testnet one is used only when there is no mainnet deploy.
+const main = "contracts/deployments/elysium-mainnet-99901.json";
+const test = "contracts/deployments/elysium-testnet-99801.json";
+const dep = existsSync(main) ? main : existsSync(test) ? test : null;
+writeFileSync("src/lib/deployment.json", dep ? readFileSync(dep, "utf8") : "{}\n");
 console.log("abi + deployment synced");
