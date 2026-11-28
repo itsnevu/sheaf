@@ -9,38 +9,38 @@ pragma solidity 0.8.24;
 ///   bps         1e4 = 100%
 
 library Act {
-    uint8 internal constant ALERT = 1; // peringatan
-    uint8 internal constant TRIM = 2; // kecilkan sebagian
-    uint8 internal constant FLATTEN = 4; // tutup bertahap
+    uint8 internal constant ALERT = 1; // alert
+    uint8 internal constant TRIM = 2; // partial reduce
+    uint8 internal constant FLATTEN = 4; // staged close
     uint8 internal constant ALL = ALERT | TRIM | FLATTEN;
     uint8 internal constant DEFAULT_ACTIONS = ALERT | TRIM;
 }
 
 enum Rigidity {
-    LOOSE, // longgar: perubahan langsung berlaku
-    LOCKED // terkunci (default): mengeratkan instan, melonggarkan kena cooldown 10 menit
+    LOOSE, // loose: every change applies instantly
+    LOCKED // locked (default): tightening instant, loosening waits a 10 minute cooldown
 }
 
 struct Rule {
-    uint16 alertBps; // jarak likuidasi (bps dari mark) di mana aksi menyala
+    uint16 alertBps; // distance to liquidation (bps of mark) at which the action fires
     uint16 trimBps;
     uint16 flattenBps;
-    uint16 bandBps; // pita toleransi: aksi padam lagi saat jarak >= ambang + pita
+    uint16 bandBps; // tolerance band: the action clears once distance >= threshold + band
     uint8 actions; // bitmask Act.*
-    uint16 stepBps; // ukuran satu slice, bps dari posisi saat itu
-    uint32 delay; // jeda minimum antar slice (detik)
-    uint16 dailySteps; // batas langkah per hari UTC
-    uint64 notionalCap; // total notional trim yang boleh dipotong (USDC 1e6)
-    uint16 maxSlippageBps; // batas harga order IOC relatif mark
+    uint16 stepBps; // one slice, bps of the current position
+    uint32 delay; // minimum delay between slices (seconds)
+    uint16 dailySteps; // max steps per UTC day
+    uint64 notionalCap; // total trim notional allowed (USDC 1e6)
+    uint16 maxSlippageBps; // IOC limit price bound relative to mark
 }
 
 struct PositionData {
     int256 szi;
     uint256 entryPx;
     uint256 markPx;
-    uint256 liqPx; // 0 = tidak ada harga likuidasi relevan
-    uint256 marginUsed; // akun, USDC 1e6
-    uint256 accountValue; // akun, USDC 1e6
+    uint256 liqPx; // 0 = no relevant liquidation price
+    uint256 marginUsed; // account, USDC 1e6
+    uint256 accountValue; // account, USDC 1e6
     uint64 updatedAt;
 }
 

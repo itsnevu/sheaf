@@ -5,7 +5,7 @@ import { join } from "node:path";
 const roots = ["src", "contracts/src", "contracts/test", "contracts/script", "scripts", "README.md"];
 const banned = [
   /nggak bisa likuidasi/i, /tidak bisa dilikuidasi/i, /untung dijamin/i, /\bgratis\b/i,
-  /cuma bisa di elysium/i, /1000x/i, /\bexchange\b/i, /\bvenue\b/i, /\bdex\b/i,
+  /cuma bisa di elysium/i, /can(no|'?)t be liquidated/i, /no liquidation risk/i, /never (get )?liquidated/i, /guaranteed profit/i, /profit guaranteed/i, /\bfree\b(?! margin)/i, /only on elysium/i, /1000x/i, /\bexchange\b/i, /\bvenue\b/i, /\bdex\b/i,
   new RegExp("r" + "aqio", "i"),
 ];
 const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F2FF}]/u;

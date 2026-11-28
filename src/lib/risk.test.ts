@@ -18,15 +18,15 @@ describe("risk mirrors RiskScore.sol", () => {
     expect(riskOf(0n)).toBe(10000n);
   });
   it("margin warning", () => {
-    expect(marginWarning(0n, 100n, 5000n, 1500).level).toBe("kritis");
-    expect(marginWarning(100n, 1000n, 5000n, 1500).level).toBe("tipis");
-    expect(marginWarning(500n, 1000n, 1400n, 1500).level).toBe("kritis");
+    expect(marginWarning(0n, 100n, 5000n, 1500).level).toBe("critical");
+    expect(marginWarning(100n, 1000n, 5000n, 1500).level).toBe("thin");
+    expect(marginWarning(500n, 1000n, 1400n, 1500).level).toBe("critical");
     expect(marginWarning(500n, 1000n, 5000n, 1500).level).toBe("ok");
   });
   it("freshness and labels", () => {
     expect(isFresh(100n, 103)).toBe(true);
     expect(isFresh(100n, 104)).toBe(false);
-    expect(healthLabel(0n)).toBe("Tenang");
-    expect(healthLabel(8000n)).toBe("Kritis");
+    expect(healthLabel(0n)).toBe("Calm");
+    expect(healthLabel(8000n)).toBe("Critical");
   });
 });

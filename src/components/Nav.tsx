@@ -7,11 +7,11 @@ import { elysiumTestnet } from "@/lib/config";
 import { short } from "@/lib/format";
 
 const LINKS = [
-  ["/", "Skor risiko"],
-  ["/posisi/0", "Posisi"],
-  ["/aturan", "Aturan"],
-  ["/riwayat", "Riwayat"],
-  ["/simulasi", "Simulasi testnet"],
+  ["/", "Risk score"],
+  ["/position/0", "Position"],
+  ["/rules", "Rules"],
+  ["/history", "History"],
+  ["/sim", "Testnet sim"],
 ] as const;
 
 export function Nav() {
@@ -32,9 +32,9 @@ export function Nav() {
           ))}
         </nav>
         {!isConnected ? (
-          <button onClick={() => connectors[0] && connect({ connector: connectors[0] })}>Hubungkan wallet</button>
+          <button onClick={() => connectors[0] && connect({ connector: connectors[0] })}>Connect wallet</button>
         ) : chainId !== elysiumTestnet.id ? (
-          <button onClick={() => switchChain({ chainId: elysiumTestnet.id })}>Pindah ke Elysium Testnet</button>
+          <button onClick={() => switchChain({ chainId: elysiumTestnet.id })}>Switch to Elysium Testnet</button>
         ) : (
           <button className="ghost mono" onClick={() => disconnect()}>{short(address)}</button>
         )}

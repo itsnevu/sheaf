@@ -159,7 +159,7 @@ contract ScenariosTest is Base {
         assertGt(trims, 0);
         assertGt(flattens, 0);
         assertEq(_szi(user, BTC), 0, "flattened to zero");
-        assertGe(core.collateral(user), 0, "never liquidated into negative");
+        assertGe(core.collateral(user), 0, "collateral stays non-negative");
         Slicer.Stats memory st = slicer.statsOf(user);
         assertEq(st.trims, trims);
         assertEq(st.flattens, flattens);

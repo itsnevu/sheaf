@@ -7,7 +7,7 @@ import {IHealthSource, PositionData} from "./interfaces/IVexlon.sol";
 /// Permanent read address for position health. Forwards to the mock backend today and to
 /// the real precompile backend once the feature flag is flipped (48h timelock).
 contract HealthSource is IHealthSource, Timelocked {
-    uint256 public constant MAX_AGE = 3; // detik
+    uint256 public constant MAX_AGE = 3; // seconds
 
     IHealthSource public immutable mockBackend;
 
@@ -38,7 +38,7 @@ contract HealthSource is IHealthSource, Timelocked {
 
 /// Real backend stub for the Elysium read precompile. The precompile ABI is not published
 /// yet, so every read reverts. When the ABI lands, implement `position` here (see README,
-/// "Yang harus diganti saat ABI asli keluar"), deploy, then queue the flag on HealthSource.
+/// "What to replace when the real ABI ships"), deploy, then queue the flag on HealthSource.
 contract PrecompileHealthBackend is IHealthSource {
     /// Placeholder. Replace with the published precompile addresses.
     address public constant POSITION_PRECOMPILE = 0x0000000000000000000000000000000000000800;

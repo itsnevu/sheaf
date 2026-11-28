@@ -19,18 +19,18 @@ export function notionalOf(szi: bigint, px: bigint): bigint {
   return ((szi < 0n ? -szi : szi) * px) / 10n ** 10n;
 }
 
-export type MarginWarning = { level: "ok" | "tipis" | "kritis"; text: string };
+export type MarginWarning = { level: "ok" | "thin" | "critical"; text: string };
 
 /// Conservative: warn when free margin is below a quarter of margin in use, critical when the
 /// position is already inside its trim threshold or free margin is gone.
 export function marginWarning(freeMargin: bigint, marginUsed: bigint, dist: bigint, trimBps: number): MarginWarning {
   if (freeMargin === 0n || dist <= BigInt(trimBps)) {
-    return { level: "kritis", text: "Margin sisa tidak cukup untuk menahan gerakan harga lebih jauh. Pertimbangkan flatten atau tambah margin." };
+    return { level: "critical", text: "Remaining margin is not enough to absorb a further price move. Consider flattening or adding margin." };
   }
   if (freeMargin * 4n < marginUsed) {
-    return { level: "tipis", text: "Margin sisa tipis: kurang dari 25% dari margin yang terpakai." };
+    return { level: "thin", text: "Remaining margin is thin: less than 25% of margin in use." };
   }
-  return { level: "ok", text: "Margin sisa cukup." };
+  return { level: "ok", text: "Remaining margin is sufficient." };
 }
 
 export function isFresh(updatedAt: bigint, nowS: number): boolean {
@@ -39,8 +39,8 @@ export function isFresh(updatedAt: bigint, nowS: number): boolean {
 }
 
 export function healthLabel(riskBps: bigint): string {
-  if (riskBps === 0n) return "Tenang";
-  if (riskBps < 3000n) return "Waspada";
-  if (riskBps < 7000n) return "Tertekan";
-  return "Kritis";
+  if (riskBps === 0n) return "Calm";
+  if (riskBps < 3000n) return "Watch";
+  if (riskBps < 7000n) return "Stressed";
+  return "Critical";
 }

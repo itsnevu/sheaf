@@ -18,7 +18,7 @@ export function RiskBar({ bps }: { bps: bigint }) {
   const p = Math.min(100, Number(bps) / 100);
   const color = p === 0 ? "var(--ok)" : p < 30 ? "var(--accent)" : p < 70 ? "var(--warn)" : "var(--bad)";
   return (
-    <div className="bar" aria-label={`risiko ${p}%`}>
+    <div className="bar" aria-label={`risk ${p}%`}>
       <i style={{ width: `${Math.max(p, 2)}%`, background: color }} />
     </div>
   );
@@ -30,10 +30,10 @@ export function Gate({ children }: { children: ReactNode }) {
   if (!deployed) {
     return (
       <div className="alert warn">
-        Kontrak belum ter-deploy di Elysium Testnet. Jalankan deploy (lihat README), lalu <span className="mono">npm run abi</span>.
+        Contracts are not deployed on Elysium Testnet yet. Run the deploy (see README), then <span className="mono">npm run abi</span>.
       </div>
     );
   }
-  if (!isConnected) return <div className="alert info">Hubungkan wallet untuk melihat posisi lo.</div>;
+  if (!isConnected) return <div className="alert info">Connect a wallet to see your positions.</div>;
   return <>{children}</>;
 }

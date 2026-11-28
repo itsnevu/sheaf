@@ -14,10 +14,10 @@ import { pct, time, usd } from "@/lib/format";
 export default function RulesPage() {
   return (
     <>
-      <h1>Aturan</h1>
-      <p className="lead">Lo pasang ambangnya sekarang, saat kepala masih dingin. Aturannya kekunci, bukan janji: mengeratkan langsung berlaku, melonggarkan nunggu 10 menit.</p>
+      <h1>Rules</h1>
+      <p className="lead">Set your thresholds now, while your head is cool. The rules are locked, not promised: tightening applies instantly, loosening waits 10 minutes.</p>
       <Gate>
-        <Suspense fallback={<div className="card muted">Memuat...</div>}>
+        <Suspense fallback={<div className="card muted">Loading...</div>}>
           <RuleForm />
         </Suspense>
         <Setup />
@@ -48,7 +48,7 @@ function RuleForm() {
     } else if (def) setF({ ...(def as RuleT) });
   }, [asset, st?.exists, st?.version, def]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!f) return <div className="card muted">Memuat...</div>;
+  if (!f) return <div className="card muted">Loading...</div>;
   const set = (k: keyof RuleT, v: number | bigint) => setF({ ...f, [k]: v });
   const on = (bit: number) => (f.actions & bit) !== 0;
   const toggle = (bit: number) => set("actions", f.actions ^ bit);
@@ -61,15 +61,15 @@ function RuleForm() {
 
   return (
     <form className="card" onSubmit={(e) => e.preventDefault()}>
-      <h2>Aturan {symbolOf(asset)}</h2>
-      {warn && warn.level !== "ok" ? <div className={`alert ${warn.level === "kritis" ? "bad" : "warn"}`}>{warn.text}</div> : null}
+      <h2>Rule for {symbolOf(asset)}</h2>
+      {warn && warn.level !== "ok" ? <div className={`alert ${warn.level === "critical" ? "bad" : "warn"}`}>{warn.text}</div> : null}
       {st?.hasPending ? (
         <div className="alert warn">
-          Ada perubahan yang melonggarkan, menunggu cooldown sampai {time(Number(st.pendingReadyAt))}.
-          {st.pendingDisarm ? " Isinya: mematikan aturan." : ""} Selama menunggu, aturan lama tetap jalan.
+          A loosening change is waiting for its cooldown until {time(Number(st.pendingReadyAt))}.
+          {st.pendingDisarm ? " It disarms the rule." : ""} The current rule keeps working while it waits.
           <div className="actions">
-            <button type="button" disabled={busy} onClick={() => call("applyPending", [asset])}>Terapkan</button>
-            <button type="button" className="ghost" disabled={busy} onClick={() => call("cancelPending", [asset])}>Batalkan</button>
+            <button type="button" disabled={busy} onClick={() => call("applyPending", [asset])}>Apply</button>
+            <button type="button" className="ghost" disabled={busy} onClick={() => call("cancelPending", [asset])}>Cancel</button>
           </div>
         </div>
       ) : null}
@@ -79,58 +79,58 @@ function RuleForm() {
             {MARKETS.map((m) => <option key={m.id} value={m.id}>{m.symbol}</option>)}
           </select>
         </label>
-        <label>Tingkat kekakuan
+        <label>Rigidity
           <select value={locked ? 1 : 0} onChange={(e) => setLocked(e.target.value === "1")}>
-            <option value={1}>Terkunci (disarankan)</option>
-            <option value={0}>Longgar</option>
+            <option value={1}>Locked (recommended)</option>
+            <option value={0}>Loose</option>
           </select>
-          <div className="hint">Terkunci: lo nggak bakal ngubah aturan sendiri pas panik.</div>
+          <div className="hint">Locked: you won't rewrite your own rules in a panic.</div>
         </label>
       </div>
 
-      <h2 style={{ marginTop: 18 }}>Ambang per aksi (jarak ke harga likuidasi)</h2>
+      <h2 style={{ marginTop: 18 }}>Threshold per action (distance to liquidation price)</h2>
       <div className="row">
-        {([[ACT.ALERT, "alertBps", "Peringatan"], [ACT.TRIM, "trimBps", "Trim sebagian"], [ACT.FLATTEN, "flattenBps", "Flatten bertahap"]] as const).map(([bit, key, label]) => (
+        {([[ACT.ALERT, "alertBps", "Alert"], [ACT.TRIM, "trimBps", "Partial trim"], [ACT.FLATTEN, "flattenBps", "Staged flatten"]] as const).map(([bit, key, label]) => (
           <label key={key}>
-            <span><input type="checkbox" style={{ width: "auto", marginRight: 6 }} checked={on(bit)} onChange={() => toggle(bit)} />{label} saat jarak (%)</span>
+            <span><input type="checkbox" style={{ width: "auto", marginRight: 6 }} checked={on(bit)} onChange={() => toggle(bit)} />{label} at distance (%)</span>
             <input type="number" step="0.1" min={0.1} max={90} disabled={!on(bit)} value={toPct(f[key])} onChange={(e) => set(key, toBps(Number(e.target.value)))} />
           </label>
         ))}
-        <label>Pita toleransi (%)
+        <label>Tolerance band (%)
           <input type="number" step="0.05" min={0.25} max={20} value={toPct(f.bandBps)} onChange={(e) => set("bandBps", toBps(Number(e.target.value)))} />
-          <div className="hint">Aksi padam lagi hanya setelah jarak naik melewati ambang + pita.</div>
+          <div className="hint">An action clears only after distance rises past threshold + band.</div>
         </label>
       </div>
 
-      <h2 style={{ marginTop: 18 }}>Eksekusi bertahap</h2>
+      <h2 style={{ marginTop: 18 }}>Staged execution</h2>
       <div className="row">
-        <label>Langkah per slice (% posisi)
+        <label>Step per slice (% of position)
           <input type="number" min={1} max={50} value={toPct(f.stepBps)} onChange={(e) => set("stepBps", toBps(Number(e.target.value)))} />
         </label>
-        <label>Jeda antar slice (detik)
+        <label>Delay between slices (seconds)
           <input type="number" min={60} max={86400} value={f.delay} onChange={(e) => set("delay", Number(e.target.value))} />
         </label>
-        <label>Batas langkah harian
+        <label>Daily step limit
           <input type="number" min={1} max={96} value={f.dailySteps} onChange={(e) => set("dailySteps", Number(e.target.value))} />
         </label>
-        <label>Batas total trim (USDC)
+        <label>Total trim cap (USDC)
           <input type="number" min={1} value={Number(f.notionalCap) / 1e6} onChange={(e) => set("notionalCap", parseUnits(e.target.value || "0", 6))} />
         </label>
-        <label>Slippage maksimum (%)
+        <label>Max slippage (%)
           <input type="number" step="0.1" min={0.01} max={5} value={toPct(f.maxSlippageBps)} onChange={(e) => set("maxSlippageBps", toBps(Number(e.target.value)))} />
         </label>
-        <label>Cooldown melonggarkan
-          <input value="10 menit (tetap)" disabled />
+        <label>Loosening cooldown
+          <input value="10 minutes (fixed)" disabled />
         </label>
       </div>
-      <p className="hint">Ringkasan: peringatan di {on(ACT.ALERT) ? pct(f.alertBps) : "-"}, trim {pct(f.stepBps)} tiap {f.delay} detik mulai {on(ACT.TRIM) ? pct(f.trimBps) : "-"}, flatten mulai {on(ACT.FLATTEN) ? pct(f.flattenBps) : "-"}. Maksimum {f.dailySteps} langkah per hari dan {usd(f.notionalCap, 0)} total trim.</p>
+      <p className="hint">Summary: alert at {on(ACT.ALERT) ? pct(f.alertBps) : "-"}, trim {pct(f.stepBps)} every {f.delay} seconds from {on(ACT.TRIM) ? pct(f.trimBps) : "-"}, flatten from {on(ACT.FLATTEN) ? pct(f.flattenBps) : "-"}. At most {f.dailySteps} steps per day and {usd(f.notionalCap, 0)} total trim.</p>
 
       <div className="actions">
-        <button type="button" disabled={busy} onClick={() => call("setRule", [asset, f, locked ? 1 : 0])}>Simpan aturan</button>
-        {st?.exists && !st.armed ? <button type="button" disabled={busy} onClick={() => call("arm", [asset])}>Aktifkan (arm)</button> : null}
-        {st?.armed ? <button type="button" className="ghost" disabled={busy} onClick={() => call("disarm", [asset])}>Matikan {st.rigidity === 1 ? "(cooldown 10 menit)" : ""}</button> : null}
+        <button type="button" disabled={busy} onClick={() => call("setRule", [asset, f, locked ? 1 : 0])}>Save rule</button>
+        {st?.exists && !st.armed ? <button type="button" disabled={busy} onClick={() => call("arm", [asset])}>Arm</button> : null}
+        {st?.armed ? <button type="button" className="ghost" disabled={busy} onClick={() => call("disarm", [asset])}>Disarm {st.rigidity === 1 ? "(10 minute cooldown)" : ""}</button> : null}
       </div>
-      {hash ? <p className="hint mono">tx {hash}{isLoading ? " (menunggu konfirmasi)" : ""}</p> : null}
+      {hash ? <p className="hint mono">tx {hash}{isLoading ? " (waiting for confirmation)" : ""}</p> : null}
       {error ? <p className="hint" style={{ color: "var(--bad)" }}>{error.message.split("\n")[0]}</p> : null}
     </form>
   );
@@ -151,33 +151,33 @@ function Setup() {
 
   return (
     <div className="card">
-      <h2>Izin dan saldo fee</h2>
-      <p className="muted">Tiga langkah sekali pasang. Tidak ada satu pun yang memberi akses ke dana lo.</p>
+      <h2>Permissions and fee balance</h2>
+      <p className="muted">Three one-time steps. None of them grants access to your funds.</p>
       <ol>
         <li style={{ marginBottom: 12 }}>
-          <b>Izinkan OrderSink sebagai agent trade-only</b> di akun perp lo. Agent cuma bisa kirim order, tidak bisa withdraw.{" "}
-          {agentOk ? <span className="pill ok">Sudah</span> : (
-            <button type="button" disabled={busy} onClick={() => writeContract({ address: addr.MockCore!, abi: mockCoreAbi, functionName: "approveAgent", args: [addr.OrderSink!, true] })}>Izinkan</button>
+          <b>Approve OrderSink as a trade-only agent</b> on your perp account. The agent can only send orders and cannot withdraw.{" "}
+          {agentOk ? <span className="pill ok">Done</span> : (
+            <button type="button" disabled={busy} onClick={() => writeContract({ address: addr.MockCore!, abi: mockCoreAbi, functionName: "approveAgent", args: [addr.OrderSink!, true] })}>Approve</button>
           )}
         </li>
         <li style={{ marginBottom: 12 }}>
-          <b>Isi saldo fee</b> (USDC). Dipotong {fee !== undefined ? usd(fee) : "-"} hanya saat aksi benar-benar jalan, dan dibayar ke keeper yang mengeksekusi. Saldo sekarang {balance !== undefined ? usd(balance) : "-"}.
+          <b>Fund the fee balance</b> (USDC). Charged {fee !== undefined ? usd(fee) : "-"} only when an action actually runs, and paid to the keeper that ran it. Current balance {balance !== undefined ? usd(balance) : "-"}.
           <div className="actions">
             <input style={{ maxWidth: 140 }} type="number" min={0.1} value={amount} onChange={(e) => setAmount(e.target.value)} />
             {(allowance as bigint | undefined ?? 0n) < amt ? (
-              <button type="button" disabled={busy} onClick={() => writeContract({ address: addr.USDC!, abi: mockUSDCAbi, functionName: "approve", args: [addr.FeeEscrow!, amt] })}>Setujui USDC</button>
+              <button type="button" disabled={busy} onClick={() => writeContract({ address: addr.USDC!, abi: mockUSDCAbi, functionName: "approve", args: [addr.FeeEscrow!, amt] })}>Approve USDC</button>
             ) : (
-              <button type="button" disabled={busy || amt === 0n} onClick={() => writeContract({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "deposit", args: [amt] })}>Setor</button>
+              <button type="button" disabled={busy || amt === 0n} onClick={() => writeContract({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "deposit", args: [amt] })}>Deposit</button>
             )}
-            <button type="button" className="ghost" disabled={busy || !balance} onClick={() => writeContract({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "withdraw", args: [balance!] })}>Tarik semua</button>
+            <button type="button" className="ghost" disabled={busy || !balance} onClick={() => writeContract({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "withdraw", args: [balance!] })}>Withdraw all</button>
           </div>
         </li>
         <li>
-          <b>Tunjuk keeper</b>. Keeper hanya boleh memicu peringatan, trim, dan flatten sesuai aturan lo. Bisa dicabut kapan saja, langsung berlaku.
+          <b>Appoint a keeper</b>. A keeper may only trigger alert, trim and flatten under your rules. Revocable at any time, effective immediately.
           <div className="actions">
-            <input style={{ maxWidth: 380 }} className="mono" placeholder="0x alamat keeper" value={keeper} onChange={(e) => setKeeper(e.target.value)} />
-            <button type="button" disabled={busy || !isAddress(keeper)} onClick={() => writeContract({ address: addr.Permission!, abi: permissionAbi, functionName: "grant", args: [keeper as Address, 7, 0n] })}>Beri izin</button>
-            <button type="button" className="ghost" disabled={busy || !isAddress(keeper)} onClick={() => writeContract({ address: addr.Permission!, abi: permissionAbi, functionName: "revoke", args: [keeper as Address] })}>Cabut</button>
+            <input style={{ maxWidth: 380 }} className="mono" placeholder="0x keeper address" value={keeper} onChange={(e) => setKeeper(e.target.value)} />
+            <button type="button" disabled={busy || !isAddress(keeper)} onClick={() => writeContract({ address: addr.Permission!, abi: permissionAbi, functionName: "grant", args: [keeper as Address, 7, 0n] })}>Grant</button>
+            <button type="button" className="ghost" disabled={busy || !isAddress(keeper)} onClick={() => writeContract({ address: addr.Permission!, abi: permissionAbi, functionName: "revoke", args: [keeper as Address] })}>Revoke</button>
           </div>
         </li>
       </ol>

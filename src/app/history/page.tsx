@@ -14,8 +14,8 @@ const EVT = parseAbiItem(
 export default function HistoryPage() {
   return (
     <>
-      <h1>Riwayat aksi</h1>
-      <p className="lead">Setiap aksi tercatat on-chain bersama hash aturan yang berlaku saat itu.</p>
+      <h1>Action history</h1>
+      <p className="lead">Every action is recorded on-chain with the hash of the rule in force at the time.</p>
       <Gate>
         <History />
       </Gate>
@@ -49,12 +49,12 @@ function History() {
   return (
     <>
       <div className="card">
-        <b>{rows.length}</b> aksi tercatat. Trim memotong total {usd(trimmed, 0)} notional saat posisi mendekati likuidasi.
+        <b>{rows.length}</b> actions recorded. Trims removed {usd(trimmed, 0)} of notional as positions neared liquidation.
       </div>
       <div className="card scroll">
-        {q.isLoading ? <p className="muted">Memuat...</p> : rows.length === 0 ? <p className="muted">Belum ada aksi.</p> : (
+        {q.isLoading ? <p className="muted">Loading...</p> : rows.length === 0 ? <p className="muted">No actions yet.</p> : (
           <table>
-            <thead><tr><th>Waktu</th><th>Market</th><th>Aksi</th><th>Ukuran</th><th>Harga</th><th>Jarak saat itu</th><th>Pemicu</th><th>Hash transaksi</th></tr></thead>
+            <thead><tr><th>Time</th><th>Market</th><th>Action</th><th>Size</th><th>Price</th><th>Distance then</th><th>Triggered by</th><th>Tx hash</th></tr></thead>
             <tbody>
               {rows.map((r) => {
                 const link = explorerTx(r.hash);
@@ -64,10 +64,10 @@ function History() {
                     <td>{time(r.ts)}</td>
                     <td>{symbolOf(Number(r.asset))}</td>
                     <td>{actName(Number(r.action))}</td>
-                    <td>{r.sz && r.sz < 2n ** 63n ? size(r.sz) : r.action === 1 ? "-" : "semua"}</td>
+                    <td>{r.sz && r.sz < 2n ** 63n ? size(r.sz) : r.action === 1 ? "-" : "all"}</td>
                     <td>{r.action === 4 && self ? "-" : px(r.px ?? 0n)}</td>
                     <td>{r.distanceBps ? pct(r.distanceBps) : "-"}</td>
-                    <td>{self ? "lo sendiri" : "keeper"}</td>
+                    <td>{self ? "you" : "keeper"}</td>
                     <td className="mono">{link ? <a href={link} target="_blank" rel="noreferrer">{r.hash.slice(0, 18)}...</a> : <span title={r.hash}>{r.hash.slice(0, 18)}...</span>}</td>
                   </tr>
                 );

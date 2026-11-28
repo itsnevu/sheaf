@@ -1,199 +1,202 @@
 # Vexlon
 
-Lapisan risiko non-kustodi untuk posisi perp di HyperCore. Vexlon mengawasi jarak likuidasi sebuah posisi dan merespons bertahap sesuai aturan yang dikunci user. Vexlon tidak pernah memegang dana siapa pun.
+A non-custodial risk layer for perp positions on HyperCore. Vexlon watches a position's distance to liquidation and responds in stages under rules the user locks in advance. Vexlon never holds anyone's funds.
 
-- Lo nggak bakal ngubah aturan sendiri pas panik: melonggarkan kena cooldown 10 menit, mengeratkan langsung berlaku.
-- Duit lo nggak pernah pindah: kontrak tidak memegang margin, agent hanya bisa mengirim order reduce-only.
+- You won't rewrite your own rules in a panic: loosening waits a 10 minute cooldown, tightening applies instantly.
+- Your money never moves: the contracts hold no margin, and the agent can only send reduce-only orders.
 
-Vexlon tidak menghapus risiko likuidasi dan tidak menjamin hasil. Vexlon adalah alat.
+Vexlon does not remove liquidation risk and guarantees no outcome. It is a tool.
 
 ## Status
 
-| Bagian | Status |
+| Part | Status |
 | --- | --- |
-| Kontrak (8 + 2 mock) | Build hijau |
-| Unit, skenario, fork test | 69 hijau (lihat "Menjalankan test") |
-| Invariant (6 wajib + 1 tambahan) | 2.000 run x 25 depth, hijau |
-| UI (Next.js + wagmi + viem) | Build hijau |
-| Deploy testnet 99801 | **Belum dibroadcast.** Dry-run penuh terhadap fork 99801 sukses (12,6 juta gas, sekitar 0,0025 HYPE). Wallet deployer belum punya HYPE testnet. Lihat "Deploy". |
+| Contracts (8 + 2 mocks) | Build green |
+| Unit, scenario, fork tests | 69 green (see "Running") |
+| Invariants (6 required + 1 extra) | 2,000 runs x 25 depth, green |
+| UI (Next.js + wagmi + viem, English) | Build green |
+| Mainnet 99901 | **Not ready.** See "Mainnet readiness". |
 
-### Alamat testnet (99801)
+## Mainnet readiness
 
-Belum ada. `deploy-testnet.sh` menulis alamat ke `contracts/deployments/elysium-testnet-99801.json` dan menyalinnya ke UI. Setelah deploy, isi tabel ini:
+Checked on 29 Nov 2026 against Elysium mainnet (99901): **not ready to deploy.**
 
-| Kontrak | Alamat |
+| Blocker | Detail |
 | --- | --- |
-| Slicer | - |
-| OrderSink | - |
-| HealthSource | - |
-| Rules | - |
-| Permission | - |
-| FeeEscrow | - |
-| RiskScore | - |
-| MarketRegistry | - |
-| MockCore (core simulasi) | - |
-| USDC | - |
+| No read precompile on 99901 | Candidate addresses (`0x...0800`, `0x...0806`) have no code and return empty data. `PrecompileHealthBackend` is a stub that reverts. |
+| No CoreWriter on 99901 | `0x3333...3333` has no code. `CoreWriterOrderBackend` is a stub that reverts. |
+| Only the mock path works | Without the two above, a mainnet deploy could only point at `MockCore`, a simulated core. Its positions are not real positions. Presenting that on mainnet as protection would be misleading, so the deploy script refuses any chain other than 99801. |
+| USDC address incomplete | Only `0xb47c...0B65` is known. The full address must be supplied, not guessed. |
+| No independent audit | The contracts have tests and invariants, not an audit. |
+| Single-key admin | Admin is one EOA. For mainnet it should be a multisig: it controls the 48h backend flag and market listing. |
 
-## Arsitektur
+What has to happen before mainnet, in order:
+1. Elysium publishes the read precompile and ElysiumCoreWriter ABIs and addresses.
+2. Implement the two real backends (see "What to replace when the real ABI ships") and add fork tests that run against the real precompile.
+3. Get the full USDC address, set a multisig admin, get an independent audit.
+4. Add a mainnet deploy script that deploys **without** `MockCore` and wires the routers straight to the real backends.
+
+## Architecture
 
 ```
-             user                              keeper (siapa saja yang diberi izin)
-               |                                   |
-   Rules  <----+  (aturan, arm, cooldown)          |  alert / trim / autoFlatten
-   Permission <+  (izin keeper, cabut)             v
-   FeeEscrow  <+  (saldo fee USDC)  <----------  Slicer  ---- readFresh ---->  HealthSource (alamat permanen)
-               |                     potong fee    |                              |-- mock: MockCore
-               +-- flatten(...) ------------------>|                              '-- asli: PrecompileHealthBackend (stub)
-                   (selalu bisa)                   |
-                                                   v  satu-satunya jalur order
-                                                OrderSink (alamat permanen)
-                                                   |-- mock: MockCore
-                                                   '-- asli: CoreWriterOrderBackend (stub)
-   RiskScore (view)  ---- baca ----> HealthSource
-   MarketRegistry    ---- whitelist, cap notional, cap leverage
+             user                               keeper (anyone the user grants)
+               |                                    |
+   Rules  <----+  (rules, arm, cooldown)            |  alert / trim / autoFlatten
+   Permission <+  (keeper scopes, revoke)           v
+   FeeEscrow  <+  (USDC fee balance)  <--------  Slicer  ---- readFresh ---->  HealthSource (permanent address)
+               |                       charge       |                              |-- mock: MockCore
+               +-- flatten(...) ------------------->|                              '-- real: PrecompileHealthBackend (stub)
+                   (always available)               |
+                                                    v  the only order path
+                                                OrderSink (permanent address)
+                                                    |-- mock: MockCore
+                                                    '-- real: CoreWriterOrderBackend (stub)
+   RiskScore (view)  ---- reads ----> HealthSource
+   MarketRegistry    ---- whitelist, notional cap, leverage cap
 ```
 
-| Kontrak | Tanggung jawab |
+| Contract | Responsibility |
 | --- | --- |
-| `Permission.sol` | Daftar agent per user, cakupan (peringatan, trim, flatten), kedaluwarsa, cabut instan |
-| `Rules.sol` | Validasi aturan dan batas, hash aturan, arm/disarm, dua tingkat kekakuan, cooldown 10 menit |
-| `Slicer.sol` | Primitif slice(ukuran, langkah, jeda). Satu panggilan = maksimal satu slice. Satu-satunya pemanggil OrderSink |
-| `HealthSource.sol` | `IHealthSource` permanen + backend asli (stub). Menolak data lebih tua dari 3 detik |
-| `OrderSink.sol` | `IOrderSink` permanen + backend asli (stub). Hanya Slicer yang boleh memanggil |
-| `FeeEscrow.sol` | Saldo fee USDC per user, dipotong hanya saat aksi benar-benar jalan, dibayar ke keeper |
-| `RiskScore.sol` | Jarak likuidasi dan skor risiko satu posisi, view only |
-| `MarketRegistry.sol` | Whitelist market, cap notional, cap leverage. Admin hanya bisa mengetatkan |
-| `mocks/MockCore.sol` | Core perp simulasi: backend health dan order sekaligus, dengan persetujuan agent trade-only |
-| `mocks/MockUSDC.sol` | USDC test 6 desimal, hanya kalau alamat USDC asli tidak diberikan |
+| `Permission.sol` | Agents per user, scopes (alert, trim, flatten), expiry, instant revoke |
+| `Rules.sol` | Rule and bound validation, rule hash, arm/disarm, two rigidity levels, 10 minute cooldown |
+| `Slicer.sol` | The slice(size, step, delay) primitive. One call = at most one slice. The only caller of OrderSink |
+| `HealthSource.sol` | Permanent `IHealthSource` + real backend stub. Refuses data older than 3 seconds |
+| `OrderSink.sol` | Permanent `IOrderSink` + real backend stub. Only Slicer may call it |
+| `FeeEscrow.sol` | Per-user USDC fee balance, charged only when an action actually runs, paid to the keeper |
+| `RiskScore.sol` | Distance to liquidation and risk score of one position, view only |
+| `MarketRegistry.sol` | Market whitelist, notional cap, leverage cap. Admin can only tighten |
+| `mocks/MockCore.sol` | Simulated perp core: health and order backend in one, with trade-only agent approval |
+| `mocks/MockUSDC.sol` | 6-decimal test USDC, only when no real USDC address is given |
 
-### Aturan
+### Rules
 
-Aksi v1: **peringatan**, **trim sebagian**, **flatten bertahap**. Default aktif: peringatan dan trim.
+v1 actions: **alert**, **partial trim**, **staged flatten**. Active by default: alert and trim.
 
-Setiap ambang diukur sebagai jarak harga mark ke harga likuidasi (bps dari mark). Aksi menyala saat `jarak <= ambang`, dan baru padam saat `jarak >= ambang + pita toleransi`. Pita toleransi wajib (0,25% sampai 20%).
+Each threshold is a distance from mark price to liquidation price (bps of mark). An action fires when `distance <= threshold` and clears only once `distance >= threshold + tolerance band`. The tolerance band is mandatory (0.25% to 20%).
 
-| Batas | Nilai |
+| Bound | Value |
 | --- | --- |
-| Langkah per slice | 1% sampai 50% posisi |
-| Jeda antar slice | 60 detik sampai 1 hari |
-| Langkah per hari (UTC) | 1 sampai 96, dihitung untuk peringatan dan trim |
-| Total trim | sampai cap notional aturan, tidak lebih dari cap market |
-| Slippage | 0,01% sampai 5%, order IOC |
-| Slice minimum | 1 USDC notional |
+| Step per slice | 1% to 50% of the position |
+| Delay between slices | 60 seconds to 1 day |
+| Steps per UTC day | 1 to 96, counted for alert and trim |
+| Total trim | up to the rule's notional cap, never above the market cap |
+| Slippage | 0.01% to 5%, IOC orders |
+| Minimum slice | 1 USDC notional |
 
-Kekakuan:
-- **Terkunci (default)**: mengeratkan langsung berlaku. Perubahan lain, termasuk disarm dan pindah ke Longgar, masuk antrean 10 menit. Selama menunggu, aturan lama tetap jalan.
-- **Longgar**: semua perubahan langsung berlaku.
+Rigidity:
+- **Locked (default)**: tightening applies instantly. Anything else, including disarm and switching to Loose, is queued for 10 minutes. The current rule keeps working while the change waits.
+- **Loose**: every change applies instantly.
 
-Flatten selalu hidup: `Slicer.flatten` milik user jalan dalam kondisi apa pun (aturan terkunci atau belum di-arm, saldo fee nol, data basi, sumber health mati, market dinonaktifkan), tanpa cooldown, dan tidak mematikan aturan.
+Flatten is always available: the user's `Slicer.flatten` works in any state (locked or unarmed rule, zero fee balance, stale data, health source down, market disabled), with no cooldown, and it never disarms the rule.
 
-## Batas izin
+## Permission limits
 
-- Satu-satunya aksi yang bisa dikirim Vexlon ke core adalah **order IOC reduce-only**. Vexlon tidak pernah membuka atau menambah posisi.
-- `OrderSink` hanya menerima panggilan dari `Slicer`, yang diikat sekali saat deploy dan tidak bisa diganti.
-- User menyetujui `OrderSink` sebagai agent **trade-only** di akun core miliknya sendiri. Agent tidak punya aksi withdraw, transfer, atau approve. Di MockCore, persetujuan itu memang hanya mengizinkan `submit`.
-- Keeper diberi cakupan (peringatan / trim / flatten) per user lewat `Permission`, bisa dengan kedaluwarsa, dan bisa dicabut kapan saja secara instan.
-- Keeper hanya bisa memicu slice yang memang terpicu oleh aturan user, dengan jeda, batas harian, dan cap notional yang ditegakkan on-chain.
-- Kontrak tidak pernah memegang margin. Satu-satunya token yang dipegang adalah saldo fee di `FeeEscrow`, yang bisa ditarik user kapan saja.
-- Admin hanya bisa: mendaftarkan market atau mengetatkan cap-nya, menonaktifkan market (flatten tetap jalan), dan mengganti backend health/order lewat timelock 48 jam yang terlihat publik. Admin tidak bisa menyentuh aturan, izin, atau saldo user.
+- The only action Vexlon can send to the core is an **IOC reduce-only order**. Vexlon never opens or increases a position.
+- `OrderSink` accepts calls only from `Slicer`, bound once at deploy and never changeable.
+- The user approves `OrderSink` as a **trade-only** agent on their own core account. The agent has no withdraw, transfer or approve action. In MockCore that approval allows `submit` and nothing else.
+- Keepers get scopes (alert / trim / flatten) per user via `Permission`, optionally with an expiry, revocable instantly at any time.
+- A keeper can only trigger slices the user's rule actually triggers, with delay, daily limit and notional cap enforced on-chain.
+- The contracts never hold margin. The only tokens held are fee balances in `FeeEscrow`, which the user can withdraw at any time.
+- The admin can only: list markets or tighten their caps, disable a market (flatten keeps working), and switch the health/order backend through a public 48 hour timelock. The admin cannot touch user rules, permissions or balances.
 
-## Titik kepercayaan keeper
+## Keeper trust
 
-Keeper dipercaya untuk **satu hal saja: muncul tepat waktu**. Keeper tidak dipercaya soal arah, ukuran, atau kapan aksi boleh terjadi; semua itu ditegakkan kontrak. Keeper yang nakal paling jauh bisa:
-- memicu slice yang memang sah menurut aturan (yang lo kunci sendiri), dan menerima fee per aksi;
-- memilih tidak memicu apa pun.
+A keeper is trusted for **one thing only: showing up on time**. Direction, size and timing are enforced by the contracts. At worst a misbehaving keeper can:
+- trigger slices that are valid under the rule you locked, and collect the per-action fee;
+- trigger nothing.
 
-Keeper tidak bisa memicu aksi di luar ambang, melewati jeda atau batas harian, melebihi cap notional, mengeksekusi dengan data basi, atau memindahkan dana.
+A keeper cannot act outside thresholds, skip delays or daily limits, exceed the notional cap, execute on stale data, or move funds.
 
-### Kalau keeper mati
+### If the keeper dies
 
-Posisi tetap utuh, hanya berhenti dijaga. Tidak ada order yang dikirim, tidak ada fee yang dipotong, aturan tetap ter-arm, dan margin tidak tersentuh (diuji di `test_keeperDead_positionIntact`). User tetap bisa:
-- flatten sendiri kapan saja dari UI atau langsung ke `Slicer.flatten`;
-- memicu `trim`, `alert`, `autoFlatten` sendiri (tanpa fee) karena user selalu berizin atas posisinya;
-- menunjuk keeper lain.
+The position stays intact and simply stops being watched. No orders are sent, no fee is charged, the rule stays armed, and margin is untouched (tested in `test_keeperDead_positionIntact`). The user can still:
+- flatten at any time from the UI or directly via `Slicer.flatten`;
+- trigger `trim`, `alert`, `autoFlatten` themselves (no fee), since a user is always permitted on their own position;
+- appoint another keeper.
 
-Siapa pun bisa menjalankan keeper: `KEEPER_PRIVATE_KEY=0x... npm run keeper`.
+Anyone can run a keeper: `KEEPER_PRIVATE_KEY=0x... npm run keeper`.
 
-## Yang harus diganti saat ABI asli keluar
+## What to replace when the real ABI ships
 
-Read precompile dan ElysiumCoreWriter belum live. Alamat `HealthSource` dan `OrderSink` tidak pernah berubah; yang diganti hanya backend di belakangnya.
+The `HealthSource` and `OrderSink` addresses never change; only the backend behind them does.
 
 1. **`contracts/src/HealthSource.sol` -> `PrecompileHealthBackend`**
-   - Ganti `POSITION_PRECOMPILE` dan `MARK_PRECOMPILE` dengan alamat precompile resmi.
-   - Implementasikan `position(account, asset)`: `staticcall` ke precompile, decode sesuai ABI resmi, lalu isi `PositionData`: `szi`, `entryPx`, `markPx`, `liqPx`, `marginUsed`, `accountValue`, `updatedAt`.
-   - Konversi unit ke konvensi Vexlon: ukuran 1e8, harga 1e8, USD 1e6. Precompile Hyperliquid memakai `szDecimals` per aset, jadi butuh tabel desimal per market (atau baca dari precompile metadata).
-   - `updatedAt`: kalau precompile membaca state L1 terbaru di blok yang sama, isi `block.timestamp`. Kalau ada timestamp L1, pakai itu supaya batas 3 detik tetap bermakna.
-   - Kalau precompile tidak mengembalikan `liqPx`, hitung dari account value dan maintenance margin per aset (lihat `MockCore._liq` sebagai referensi rumus).
+   - Replace `POSITION_PRECOMPILE` and `MARK_PRECOMPILE` with the official precompile addresses.
+   - Implement `position(account, asset)`: `staticcall` the precompile, decode per the official ABI, and fill `PositionData`: `szi`, `entryPx`, `markPx`, `liqPx`, `marginUsed`, `accountValue`, `updatedAt`.
+   - Convert units to Vexlon's convention: size 1e8, price 1e8, USD 1e6. Hyperliquid-style precompiles use per-asset `szDecimals`, so a per-market decimals table (or a metadata precompile read) is needed.
+   - `updatedAt`: if the precompile reads the latest L1 state in the same block, use `block.timestamp`. If an L1 timestamp is available, use it so the 3 second bound stays meaningful.
+   - If the precompile does not return `liqPx`, compute it from account value and per-asset maintenance margin (see `MockCore._liq` for the formula).
 2. **`contracts/src/OrderSink.sol` -> `CoreWriterOrderBackend`**
-   - Ganti `CORE_WRITER` dengan alamat ElysiumCoreWriter.
-   - Ganti `submit` supaya meng-encode **hanya** aksi limit order IOC reduce-only sesuai layout resmi (versi, id aksi, aset, isBuy, limitPx, sz, reduceOnly, TIF=IOC, cloid), lalu panggil `sendRawAction`. Konversi `limitPx` dan `sz` ke format desimal core.
-   - Pastikan cara order mewakili akun user: kemungkinan besar `OrderSink` harus menjadi agent/API wallet yang disetujui user di core. Langkah persetujuan di UI (`MockCore.approveAgent`) diganti dengan aksi persetujuan agent resmi.
-   - Pertahankan pemeriksaan `msg.sender == router`.
-3. **Deploy backend asli**, lalu di masing-masing router: `queueFlag(true, <backend>)`, tunggu 48 jam, `applyFlag()`.
-4. **UI**: halaman `/simulasi` dan panggilan ke `MockCore` (persetujuan agent, faucet) diganti dengan alur core asli. `src/lib/config.ts` tetap.
-5. **Test**: tambahkan fork test yang memakai backend asli setelah precompile live. Unit test mock tetap berlaku.
+   - Replace `CORE_WRITER` with the ElysiumCoreWriter address.
+   - Make `submit` encode **only** an IOC reduce-only limit order in the official layout (version, action id, asset, isBuy, limitPx, sz, reduceOnly, TIF=IOC, cloid), then call `sendRawAction`. Convert `limitPx` and `sz` to core decimals.
+   - Confirm how an order is attributed to the user's account: most likely `OrderSink` must be an agent/API wallet approved by the user on the core. The UI approval step (`MockCore.approveAgent`) is replaced by the official agent approval action.
+   - Keep the `msg.sender == router` check.
+3. **Deploy the real backends**, then on each router: `queueFlag(true, <backend>)`, wait 48 hours, `applyFlag()`.
+4. **UI**: the `/sim` page and the `MockCore` calls (agent approval, faucet) are replaced by the real core flow. `src/lib/config.ts` stays.
+5. **Tests**: add fork tests that use the real backends once the precompile is live. The mock unit tests remain valid.
 
-Yang **tidak** berubah: `Slicer`, `Rules`, `Permission`, `FeeEscrow`, `RiskScore`, `MarketRegistry`, alamat `HealthSource` dan `OrderSink`, ABI untuk UI dan integrator.
+Unchanged: `Slicer`, `Rules`, `Permission`, `FeeEscrow`, `RiskScore`, `MarketRegistry`, the `HealthSource` and `OrderSink` addresses, the ABI used by the UI and integrators.
 
-## Keputusan konservatif (dari spesifikasi yang ambigu)
+## Conservative decisions (from ambiguous spec points)
 
-| Ambiguitas | Keputusan |
+| Ambiguity | Decision |
 | --- | --- |
-| Alamat USDC hanya diberikan terpotong (`0xb47c...0B65`) | Deploy membaca `USDC_ADDRESS` lengkap dari env. Kosong berarti USDC test 6 desimal di-deploy. Tidak menebak alamat. |
-| "Stake" dalam USDC tidak didefinisikan | Tidak dibangun. Hanya saldo fee prabayar. Tidak ada modal yang bisa hilang dari user selain fee per aksi. |
-| Fee dibayar ke siapa | Ke keeper yang mengeksekusi aksi. Tidak ada treasury, tidak ada modal developer. Aksi yang dipicu user sendiri tidak dikenai fee. |
-| Feature flag mock/asli | Dipegang admin, tapi perubahan wajib lewat timelock 48 jam yang terlihat publik. |
-| Arah order | Semua order reduce-only. Vexlon tidak pernah membuka posisi. |
-| Flatten otomatis yang sudah mulai | Diselesaikan sampai posisi nol walau jarak sempat membaik, dengan slice linear (25% dari ukuran awal). Flatten manual oleh user menghentikan run otomatis. |
-| Batas harian | Dihitung untuk peringatan dan trim. Flatten tidak dibatasi harian supaya jalan keluar tidak pernah terblokir; tetap terikat jeda. |
-| Cap notional saat aturan diganti | Setiap versi aturan punya anggaran trim sendiri. Menurunkan cap adalah pelonggaran, jadi kena cooldown. |
-| Pemotongan dihitung kapan | Saat order dikirim (niat), bukan saat terisi. Fill hanya bisa lebih kecil, jadi `sum(potongan) <= cap` tetap benar. |
-| Data health basi | Batas 3 detik inklusif. Timestamp dari masa depan dan mark nol juga ditolak. |
-| Bagaimana trigger dibaca | Dari jarak ke harga likuidasi, bukan dari PnL, karena itu yang menentukan likuidasi. |
-| Peringatan margin di UI | "Tipis" saat margin bebas di bawah 25% margin terpakai. "Kritis" saat margin bebas nol atau posisi sudah di dalam ambang trim. |
-| Satu user, banyak market | Maksimal 8 market per user dan 8 keeper per user, supaya loop tetap terbatas. |
+| USDC address given truncated (`0xb47c...0B65`) | Deploy reads the full `USDC_ADDRESS` from env. Empty means a 6-decimal test USDC is deployed (testnet only). Never guessed. |
+| "Stake" in USDC is undefined | Not built. Only a prepaid fee balance. Users can lose nothing to Vexlon beyond the per-action fee. |
+| Who receives the fee | The keeper that executed the action. No treasury, no developer capital. Actions the user triggers themselves are not charged. |
+| Mock/real feature flag | Held by the admin, but every change goes through a public 48 hour timelock. |
+| Order direction | Every order is reduce-only. Vexlon never opens a position. |
+| An automated flatten that has started | Runs to zero even if distance improves, in linear slices (25% of the starting size). A manual user flatten ends the automated run. |
+| Daily limit | Counts alert and trim. Flatten is exempt so the exit is never blocked; it is still bound by the delay. |
+| Notional cap when a rule changes | Each rule version gets its own trim budget. Lowering the cap is loosening, so it waits the cooldown. |
+| When a cut is counted | When the order is sent (intent), not when filled. Fills can only be smaller, so `sum(cuts) <= cap` holds. |
+| Stale health data | The 3 second bound is inclusive. Future timestamps and a zero mark are also refused. |
+| What triggers read | Distance to liquidation price, not PnL, since that is what decides liquidation. |
+| UI margin warning | "Thin" when free margin is under 25% of margin in use. "Critical" when free margin is zero or the position is already inside its trim threshold. |
+| One user, many markets | At most 8 markets and 8 keepers per user, so loops stay bounded. |
+| Mainnet | Not deployed. See "Mainnet readiness". |
 
-## Menjalankan
+## Running
 
 ```bash
-# kontrak
+# contracts
 cd contracts
-git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std   # sekali
+git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std   # once
 forge build
-forge test                       # unit, skenario, fork (RPC testnet), invariant 2.000 run
-FOUNDRY_PROFILE=quick forge test # invariant 200 run untuk iterasi cepat
+forge test                       # unit, scenario, fork (testnet RPC), invariants at 2,000 runs
+FOUNDRY_PROFILE=quick forge test # invariants at 200 runs for fast iteration
 
 # UI
 cd ..
 npm install
-npm run abi          # salin ABI + alamat deploy ke src/lib
+npm run abi          # copy ABI + deployed addresses into src/lib
 npm run dev          # http://localhost:3000
-npm test             # vitest: logika risiko di UI sama dengan kontrak
-npm run check:copy   # klaim terlarang, emoji, dan nama lama
+npm test             # vitest: UI risk math matches the contracts
+npm run check:copy   # banned claims, emoji, old name
 ```
 
-### Deploy
+### Testnet deploy (99801)
 
 ```bash
 # contracts/.env.deploy.local (gitignored)
 DEPLOY_PRIVATE_KEY=0x...
-USDC_ADDRESS=0x...   # opsional, alamat lengkap
+USDC_ADDRESS=0x...   # optional, full address
 
 cd contracts && ./deploy-testnet.sh
 ```
 
-Wallet deployer butuh sekitar 0,003 HYPE testnet (faucet: elysium.kinetiq.xyz/testnet-faucet). Script menolak chain selain 99801 dan hanya menulis file alamat saat broadcast sungguhan.
+The script refuses any chain other than 99801 and writes the address file only on a real broadcast.
 
-### Halaman UI
+### UI routes
 
-| Rute | Isi |
+| Route | Content |
 | --- | --- |
-| `/` | Skor risiko semua posisi, eksposur, saldo fee, peringatan saldo fee habis |
-| `/posisi/[asset]` | Health, jarak likuidasi, margin sisa dan peringatan, aturan terpasang, status kekakuan, tombol flatten |
-| `/aturan` | Form aturan: ambang per aksi, pita toleransi, langkah, jeda, batas harian, cap, slippage, kekakuan. Antrean cooldown. Izin agent, saldo fee, keeper |
-| `/riwayat` | Riwayat aksi: waktu, aksi, ukuran, harga, jarak saat itu, pemicu, hash transaksi |
-| `/simulasi` | Testnet saja: margin dan posisi di core simulasi, USDC test |
+| `/` | Risk score of every position, exposure, fee balance, empty-fee warning |
+| `/position/[asset]` | Health, distance to liquidation, free margin and warning, active rule, rigidity, flatten |
+| `/rules` | Rule form: thresholds per action, tolerance band, step, delay, daily limit, cap, slippage, rigidity. Cooldown queue. Agent approval, fee balance, keeper |
+| `/history` | Action history: time, action, size, price, distance then, trigger, tx hash |
+| `/sim` | Testnet only: margin and positions on the simulated core, test USDC |
 
-## Di luar cakupan v1
+## Out of scope for v1
 
-Hedge, portofolio gabungan, registry integrator, token, governance, vault, pool, LP, auto-entry posisi baru, spot, lending, copy-trading.
+Hedging, combined portfolio, integrator registry, token, governance, vault, pool, LP, auto-entry into new positions, spot, lending, copy-trading.

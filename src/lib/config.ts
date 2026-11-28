@@ -27,7 +27,7 @@ export const MARKETS = [
 export const symbolOf = (id: number) => MARKETS.find((m) => m.id === id)?.symbol ?? `#${id}`;
 
 export const ACT = { ALERT: 1, TRIM: 2, FLATTEN: 4 } as const;
-export const actName = (a: number) => (a === 1 ? "Peringatan" : a === 2 ? "Trim" : a === 4 ? "Flatten" : `Aksi ${a}`);
+export const actName = (a: number) => (a === 1 ? "Alert" : a === 2 ? "Trim" : a === 4 ? "Flatten" : `Action ${a}`);
 
 export const explorerTx = (hash: string) => {
   const base = process.env.NEXT_PUBLIC_EXPLORER_TX;
