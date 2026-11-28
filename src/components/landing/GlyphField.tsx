@@ -129,9 +129,10 @@ export function GlyphField() {
         const inside = heroMask[hr * cols + ci] || 0;
         if (inside > 0.55) return -1; // the clearing: nothing drawn at all
         // waves travelling across the field, always moving, no hover needed
-        const wave = 0.5 + 0.5 * Math.sin(x * 0.011 + Y * 0.006 - t * 3.2) * Math.cos(Y * 0.009 - x * 0.004 + t * 2.1);
+        // one or two broad, slow swells instead of many tight waves
+        const swell = 0.5 + 0.5 * Math.sin(x * 0.0032 + Y * 0.0021 - t * 1.1 + Math.sin(Y * 0.0017 + t * 0.4));
         const edge = 1 - inside / 0.55; // glyphs shrink toward the clearing's edge
-        return (0.22 + 0.62 * wave) * edge;
+        return (0.38 + 0.32 * swell) * edge;
       }
       Y -= heroH;
       const k = Math.floor(Y / band);
@@ -141,8 +142,8 @@ export function GlyphField() {
       let c2 = (k % 2 ? cols - 1 - ci : ci) - drift; // mirror every other band, drifting
       if (c2 < 0 || c2 >= cols) c2 = -1;
       const m = c2 < 0 ? 0 : mask[r * cols + c2] || 0;
-      const wave = 0.5 + 0.5 * Math.sin(x * 0.009 + Y * 0.005 - t * 2.6);
-      return 0.12 + 0.12 * wave + 0.58 * m * (0.9 + 0.1 * wave);
+      const swell = 0.5 + 0.5 * Math.sin(x * 0.0028 + Y * 0.0019 - t * 0.9);
+      return 0.13 + 0.05 * swell + 0.58 * m * (0.94 + 0.06 * swell);
     };
 
     const draw = (now: number) => {

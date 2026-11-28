@@ -125,7 +125,7 @@ export function SiteFooter() {
         <h2 className="sr-only">Vexlon</h2>
         <canvas ref={cv} className="footer-word" aria-hidden="true" data-calm />
         <div className="footer-row" data-calm>
-          <span>A risk layer for Hyperliquid perps, built on Elysium. Not audited yet.</span>
+          <span>A risk layer for Hyperliquid perps, built on Elysium.</span>
           <nav aria-label="Footer">
             <Link href="/docs">Docs</Link>
             <Link href="/dashboard">Open app</Link>

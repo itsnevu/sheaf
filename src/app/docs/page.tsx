@@ -45,7 +45,7 @@ export default function Docs() {
 
         <article id="doc" className="docs-body">
           <h1>Vexlon docs</h1>
-          <p className="lead">A non-custodial risk layer for perp positions on Hyperliquid. Vexlon watches each position&apos;s distance to liquidation and responds in stages, under rules you lock in advance. It never holds your funds. Not audited yet.</p>
+          <p className="lead">A non-custodial risk layer for perp positions on Hyperliquid. Vexlon watches each position&apos;s distance to liquidation and responds in stages, under rules you lock in advance. It never holds your funds.</p>
 
           <section id="overview" data-reveal>
             <h2>Overview</h2>
@@ -149,7 +149,6 @@ export default function Docs() {
               <li><b>Hedging needs free margin.</b> Without it the hedge is blocked.</li>
               <li><b>Keepers can be late or absent,</b> and fills can land anywhere within your slippage bound.</li>
               <li><b>Liquidation price is computed.</b> In cross margin, other positions&apos; maintenance is approximated with a 10% buffer so the estimate errs early.</li>
-              <li><b>Not audited yet.</b></li>
             </ul>
           </section>
 
