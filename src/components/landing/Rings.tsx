@@ -147,8 +147,10 @@ export function Rings({ health, label = true }: { health: number; inner?: number
       const speed = 1.6 + 2.6 * risk; // the pulse quickens as liquidation nears
       for (const g of glyphs) {
         const pulse = 0.5 + 0.5 * Math.sin(g.dist * 0.035 - t * speed);
-        let r = g.r * (0.78 + 0.44 * pulse);
-        let x = g.x, y = g.y;
+        let r = g.r * (0.55 + 0.9 * pulse);
+        // a gentle swell flows across the mark even when healthy
+        let x = g.x + Math.sin(t * 1.3 + g.y * 0.045 + g.ph * 0.3) * 1.8;
+        let y = g.y + Math.cos(t * 1.1 + g.x * 0.045) * 1.8;
         if (g.shard >= 0) {
           const d = shardDir[g.shard];
           const breathe = 0.5 + 0.5 * Math.sin(t * 0.8 + g.shard * 1.3);
