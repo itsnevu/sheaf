@@ -35,6 +35,8 @@ export function GlyphField() {
     let calmEls: Element[] = [];
     // one page band holds one large soft-edged mark; bands alternate mirrored
     let band = 1000, bandRows = 1, mask = new Float32Array(0);
+    // the hero is a clearing shaped like Hyperliquid's mark: dense glyphs outside, none inside
+    let heroH = 0, heroRows = 0, heroMask = new Float32Array(0);
     const ripples: { x: number; y: number; t0: number }[] = [];
 
     const build = () => {
@@ -67,6 +69,32 @@ export function GlyphField() {
       const px = mc.getImageData(0, 0, cols, bandRows).data;
       mask = new Float32Array(cols * bandRows);
       for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4 + 3] / 255;
+
+      const heroEl = document.querySelector<HTMLElement>(".hero-band");
+      heroH = heroEl ? heroEl.offsetTop + heroEl.offsetHeight : 0;
+      heroRows = Math.ceil(heroH / cell);
+      heroMask = new Float32Array(cols * heroRows);
+      if (heroRows > 0) {
+        const hm = document.createElement("canvas");
+        hm.width = cols;
+        hm.height = heroRows;
+        const hc = hm.getContext("2d")!;
+        const content = heroEl!.querySelector(".hero") as HTMLElement | null;
+        const cr = content?.getBoundingClientRect();
+        const left = cr ? cr.left / cell : cols * 0.08;
+        const width = cr ? cr.width / cell : cols * 0.84;
+        const top = cr ? (cr.top + window.scrollY) / cell : heroRows * 0.12;
+        const height = cr ? cr.height / cell : heroRows * 0.76;
+        // fit the mark around the content with a margin, mirrored so the big lobe holds the copy
+        const sc = Math.min((width * 1.3) / markW, (height * 1.32) / markH);
+        hc.filter = `blur(${Math.max(1.2, cols / 140)}px)`;
+        hc.translate(left + width * 0.47 + (markW * sc) / 2 + 2 * sc, top + height / 2 - (markH * sc) / 2 - 52 * sc);
+        hc.scale(-sc, sc);
+        hc.fillStyle = "#000";
+        hc.fill(new Path2D(HL_MARK));
+        const hp = hc.getImageData(0, 0, cols, heroRows).data;
+        for (let i = 0; i < heroMask.length; i++) heroMask[i] = hp[i * 4 + 3] / 255;
+      }
     };
 
     const readCalm = () => {
@@ -96,13 +124,25 @@ export function GlyphField() {
 
     // page-space field: the Hyperliquid mark per band, breathing slowly, on a light base
     const field = (ci: number, Y: number, x: number, t: number) => {
+      if (Y < heroH) {
+        const hr = Math.floor(Y / cell);
+        const inside = heroMask[hr * cols + ci] || 0;
+        if (inside > 0.55) return -1; // the clearing: nothing drawn at all
+        // waves travelling across the field, always moving, no hover needed
+        const wave = 0.5 + 0.5 * Math.sin(x * 0.011 + Y * 0.006 - t * 3.2) * Math.cos(Y * 0.009 - x * 0.004 + t * 2.1);
+        const edge = 1 - inside / 0.55; // glyphs shrink toward the clearing's edge
+        return (0.22 + 0.62 * wave) * edge;
+      }
+      Y -= heroH;
       const k = Math.floor(Y / band);
       let r = Math.floor((Y - k * band) / cell);
       if (r >= bandRows) r = bandRows - 1;
-      const c2 = k % 2 ? cols - 1 - ci : ci; // mirror every other band
-      const m = mask[r * cols + c2] || 0;
-      const breathe = 0.93 + 0.07 * Math.sin(t * 1.4 + Y * 0.004 + x * 0.003);
-      return 0.17 + 0.58 * m * breathe;
+      const drift = Math.round(Math.sin(t * 0.8 + k) * cols * 0.08);
+      let c2 = (k % 2 ? cols - 1 - ci : ci) - drift; // mirror every other band, drifting
+      if (c2 < 0 || c2 >= cols) c2 = -1;
+      const m = c2 < 0 ? 0 : mask[r * cols + c2] || 0;
+      const wave = 0.5 + 0.5 * Math.sin(x * 0.009 + Y * 0.005 - t * 2.6);
+      return 0.12 + 0.12 * wave + 0.58 * m * (0.9 + 0.1 * wave);
     };
 
     const draw = (now: number) => {
@@ -114,7 +154,7 @@ export function GlyphField() {
       ctx.lineCap = "round";
       sx += (mx - sx) * 0.18;
       sy += (my - sy) * 0.18;
-      const t = still ? 0 : now * 0.00018;
+      const t = still ? 0 : now * 0.00042;
       const scroll = window.scrollY * DEPTH;
       const off = scroll % cell; // glyphs move with the field, not the page
       const row0 = Math.floor(scroll / cell);
@@ -130,6 +170,10 @@ export function GlyphField() {
         for (let ci = 0; ci < cols; ci++) {
           const x = ci * cell + cell / 2;
           let v = field(ci, Y, x, t);
+          if (v < 0) {
+            cur[((row0 + ri) % rows) * cols + ci] = 0;
+            continue;
+          }
           const dx = x - sx, dy = y - sy;
           const d2 = dx * dx + dy * dy;
           if (d2 < RADIUS * RADIUS * 4) v += 0.3 * Math.exp(-d2 / (RADIUS * RADIUS));

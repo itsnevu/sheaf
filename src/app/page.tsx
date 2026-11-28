@@ -20,7 +20,7 @@ export default function Landing() {
       <main id="main" className="layer">
         <section className="hero-band">
           <div className="wrap hero">
-            <div className="hero-copy" data-calm data-parallax="0.08">
+            <div className="hero-copy" data-parallax="0.08">
               <h1>Reduce risk<br />without closing.</h1>
               <p className="lead">Vexlon trims and hedges your Hyperliquid perps before the bot gets there. Your funds never leave your account.</p>
               <div className="row-actions">
@@ -28,7 +28,7 @@ export default function Landing() {
                 <Link className="pill outline" href={DOCS}>Read the docs</Link>
               </div>
             </div>
-            <div className="hero-mark" data-calm>
+            <div className="hero-mark">
               <div className="hero-mark-in" data-parallax="-0.14">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/logo.webp" alt="Vexlon mark: a laurelled classical bust" width={720} height={720} fetchPriority="high" />
