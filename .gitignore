@@ -17,3 +17,6 @@ contracts/lib/
 npm-debug.log*
 contracts/broadcast/*/*/dry-run/
 .next-preview/
+
+# Remotion video project, kept local only
+video/
