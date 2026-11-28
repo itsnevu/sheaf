@@ -26,7 +26,7 @@ contract ElysiumTestnetForkTest is Base {
     function test_fork_fullFlow() public {
         _onboard(user, BTC, 12_000e6, 1e8, 5e6);
         Rule memory r = _rule(BTC);
-        r.actions = Act.ALL;
+        r.actions = Act.ALERT | Act.TRIM | Act.FLATTEN;
         r.delay = 60;
         _setArm(user, BTC, r, Rigidity.LOCKED);
         uint256 mark = 60_000e8;

@@ -9,13 +9,24 @@ import { pct, px, size, usd } from "@/lib/format";
 export default function Home() {
   return (
     <>
-      <h1>Risk score</h1>
-      <p className="lead">A non-custodial risk layer for perp positions. Vexlon watches your distance to liquidation and acts in stages under the rules you lock.</p>
+      <section className="hero">
+        <div>
+          <h1>The rules are locked, not promised.</h1>
+          <p className="lead">Vexlon watches your perp position&apos;s distance to liquidation and acts in stages under the rules you set while your head was cool. Alert, trim, flatten. Nothing more, never all at once.</p>
+          <div className="actions">
+            <Link href="/rules" className="btn">Set your rules</Link>
+            <a href="#risk" className="btn ghost">See your risk</a>
+          </div>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.webp" alt="Vexlon" width={440} height={440} />
+      </section>
       <div className="promise">
         <div><b>You won't rewrite your own rules in a panic.</b>Loosening a rule waits a 10 minute cooldown. Tightening applies instantly.</div>
         <div><b>Your money never moves.</b>The contracts hold no margin. The agent can only send reduce-only orders and cannot withdraw.</div>
         <div><b>Flatten is always there.</b>Closing works in any state, with no cooldown and no fee balance needed.</div>
       </div>
+      <h2 id="risk" style={{ fontSize: 32, marginTop: 8 }}>Your positions</h2>
       <Gate>
         <Overview />
       </Gate>

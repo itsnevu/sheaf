@@ -6,11 +6,13 @@ import {VmSafe} from "forge-std/Vm.sol";
 import {VexlonDeploy, Suite} from "./VexlonDeploy.sol";
 import {MockCore} from "../src/mocks/MockCore.sol";
 import {MockUSDC} from "../src/mocks/MockUSDC.sol";
-import {IERC20, IHealthSource, IOrderSink} from "../src/interfaces/IVexlon.sol";
+import {IERC20} from "../src/interfaces/IVexlon.sol";
 
-/// forge script script/Deploy.s.sol --rpc-url elysium_testnet --broadcast --private-key $DEPLOY_PRIVATE_KEY
+/// Testnet only: wires the routers to MockCore because the read precompile and
+/// ElysiumCoreWriter are not on 99801. Mainnet uses DeployMainnet.s.sol, which has no mock.
+/// forge script script/DeployTestnet.s.sol --rpc-url elysium_testnet --broadcast --private-key $DEPLOY_PRIVATE_KEY
 /// Optional env: USDC_ADDRESS (full address). Without it a 6-decimal test USDC is deployed.
-contract Deploy is Script {
+contract DeployTestnet is Script {
     function run() external {
         require(block.chainid == 99801, "testnet only (99801)");
         address usdcAddr = vm.envOr("USDC_ADDRESS", address(0));
@@ -19,11 +21,11 @@ contract Deploy is Script {
         address admin = msg.sender;
         MockCore core = new MockCore(admin);
         if (usdcAddr == address(0)) usdcAddr = address(new MockUSDC());
-        Suite memory s = VexlonDeploy.deploy(admin, IERC20(usdcAddr), IHealthSource(address(core)), IOrderSink(address(core)));
+        Suite memory s = VexlonDeploy.deploy(admin, IERC20(usdcAddr), address(core), address(core));
         VexlonDeploy.listDefaultMarkets(s.markets);
         uint32[] memory as_ = new uint32[](4);
         uint256[] memory px = new uint256[](4);
-        (as_[0], as_[1], as_[2], as_[3]) = (0, 1, 2, 3);
+        (as_[0], as_[1], as_[2], as_[3]) = (0, 1, 5, 159);
         (px[0], px[1], px[2], px[3]) = (60_000e8, 3_000e8, 150e8, 40e8);
         core.setMarks(as_, px);
         vm.stopBroadcast();

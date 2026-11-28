@@ -12,7 +12,10 @@ library Act {
     uint8 internal constant ALERT = 1; // alert
     uint8 internal constant TRIM = 2; // partial reduce
     uint8 internal constant FLATTEN = 4; // staged close
-    uint8 internal constant ALL = ALERT | TRIM | FLATTEN;
+    uint8 internal constant HEDGE = 8; // partial opposite leg on another market, auto-unhedge mandatory
+    uint8 internal constant UNHEDGE = 16; // permission scope only
+    uint8 internal constant ALL = ALERT | TRIM | FLATTEN | HEDGE;
+    uint8 internal constant ALL_SCOPES = ALL | UNHEDGE;
     uint8 internal constant DEFAULT_ACTIONS = ALERT | TRIM;
 }
 
@@ -25,6 +28,7 @@ struct Rule {
     uint16 alertBps; // distance to liquidation (bps of mark) at which the action fires
     uint16 trimBps;
     uint16 flattenBps;
+    uint16 hedgeBps; // hedge fires at this distance (between trim and flatten)
     uint16 bandBps; // tolerance band: the action clears once distance >= threshold + band
     uint8 actions; // bitmask Act.*
     uint16 stepBps; // one slice, bps of the current position
@@ -32,6 +36,9 @@ struct Rule {
     uint16 dailySteps; // max steps per UTC day
     uint64 notionalCap; // total trim notional allowed (USDC 1e6)
     uint16 maxSlippageBps; // IOC limit price bound relative to mark
+    uint32 hedgeAsset; // market of the hedge leg, must differ from the main market
+    uint16 hedgeRatioBps; // max hedge notional relative to the main leg, <= 7000
+    uint32 unhedgeAfter; // the hedge leg closes no later than this (seconds)
 }
 
 struct PositionData {

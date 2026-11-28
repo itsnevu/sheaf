@@ -21,7 +21,7 @@ contract Permission {
     error BadScopes();
 
     function grant(address agent, uint8 scopes, uint64 expiry) external {
-        if (scopes == 0 || scopes > 7 || agent == address(0) || agent == msg.sender) revert BadScopes();
+        if (scopes == 0 || scopes > 31 || agent == address(0) || agent == msg.sender) revert BadScopes();
         if (_grants[msg.sender][agent].scopes == 0) {
             if (_agents[msg.sender].length >= MAX_AGENTS) revert TooManyAgents();
             _agents[msg.sender].push(agent);

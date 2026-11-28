@@ -16,10 +16,9 @@ export function Stat({ k, v, sub }: { k: string; v: ReactNode; sub?: ReactNode }
 
 export function RiskBar({ bps }: { bps: bigint }) {
   const p = Math.min(100, Number(bps) / 100);
-  const color = p === 0 ? "var(--ok)" : p < 30 ? "var(--accent)" : p < 70 ? "var(--warn)" : "var(--bad)";
   return (
-    <div className="bar" aria-label={`risk ${p}%`}>
-      <i style={{ width: `${Math.max(p, 2)}%`, background: color }} />
+    <div className={`bar${p >= 70 ? " hot" : ""}`} aria-label={`risk ${p}%`}>
+      <i style={{ width: `${Math.max(p, 2)}%` }} />
     </div>
   );
 }

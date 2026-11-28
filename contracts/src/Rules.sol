@@ -4,10 +4,10 @@ pragma solidity 0.8.24;
 import {Rule, Rigidity, Act} from "./interfaces/IVexlon.sol";
 import {MarketRegistry} from "./MarketRegistry.sol";
 
-/// Rule storage, cap validation, arm/disarm and the two-level rigidity model.
+/// Rule storage, bound validation, arm/disarm and the two-level rigidity model.
 ///   LOOSE  - every change applies instantly
 ///   LOCKED - tightening applies instantly, anything else waits COOLDOWN (default)
-/// Flatten is not governed here: the user's own flatten in Slicer works in every state.
+/// Flatten and the user's own unhedge are not governed here: they work in every state.
 contract Rules {
     uint256 public constant COOLDOWN = 10 minutes;
 
@@ -15,10 +15,14 @@ contract Rules {
     uint16 public constant MAX_BAND = 2000;
     uint16 public constant MIN_STEP = 100;
     uint16 public constant MAX_STEP = 5000; // never more than half a position per slice
-    uint32 public constant MIN_DELAY = 60; // forces execution to span many blocks
+    uint32 public constant MIN_DELAY = 10; // staged execution, many blocks apart
     uint32 public constant MAX_DELAY = 1 days;
     uint16 public constant MAX_DAILY = 96;
     uint16 public constant MAX_SLIPPAGE = 500;
+    uint16 public constant MAX_HEDGE_RATIO = 7000; // 70%
+    uint32 public constant MIN_UNHEDGE = 1 hours;
+    uint32 public constant MAX_UNHEDGE = 7 days;
+    uint256 public constant MAX_ASSETS_PER_USER = 8;
 
     struct State {
         Rule rule;
@@ -37,7 +41,6 @@ contract Rules {
     MarketRegistry public immutable markets;
     mapping(address => mapping(uint32 => State)) internal _s;
     mapping(address => uint32[]) internal _assets;
-    uint256 public constant MAX_ASSETS_PER_USER = 8;
 
     event RuleSet(address indexed user, uint32 indexed asset, bytes32 ruleHash, Rigidity rigidity, uint64 version);
     event RuleQueued(address indexed user, uint32 indexed asset, bytes32 ruleHash, Rigidity rigidity, uint64 readyAt);
@@ -62,13 +65,17 @@ contract Rules {
             alertBps: 2000,
             trimBps: 1500,
             flattenBps: 500,
+            hedgeBps: 1000,
             bandBps: 200,
             actions: Act.DEFAULT_ACTIONS,
             stepBps: 1000,
             delay: 300,
             dailySteps: 12,
             notionalCap: markets.market(asset).maxNotional,
-            maxSlippageBps: 100
+            maxSlippageBps: 100,
+            hedgeAsset: 0,
+            hedgeRatioBps: 0,
+            unhedgeAfter: 0
         });
     }
 
@@ -83,26 +90,41 @@ contract Rules {
         if (r.dailySteps == 0 || r.dailySteps > MAX_DAILY) revert InvalidRule("daily");
         if (r.notionalCap == 0 || r.notionalCap > m.maxNotional) revert InvalidRule("notional cap");
         if (r.maxSlippageBps == 0 || r.maxSlippageBps > MAX_SLIPPAGE) revert InvalidRule("slippage");
+        // ladder order: alert >= trim >= hedge >= flatten (distance thresholds)
         uint16 prev = type(uint16).max;
-        uint16[3] memory th = [r.alertBps, r.trimBps, r.flattenBps];
-        uint8[3] memory bit = [Act.ALERT, Act.TRIM, Act.FLATTEN];
-        for (uint256 i; i < 3; ++i) {
+        uint16[4] memory th = [r.alertBps, r.trimBps, r.hedgeBps, r.flattenBps];
+        uint8[4] memory bit = [Act.ALERT, Act.TRIM, Act.HEDGE, Act.FLATTEN];
+        for (uint256 i; i < 4; ++i) {
             if (a & bit[i] == 0) continue;
             if (th[i] == 0 || th[i] > 9000) revert InvalidRule("threshold");
             if (uint256(th[i]) + r.bandBps > 10000) revert InvalidRule("threshold+band");
             if (th[i] > prev) revert InvalidRule("threshold order");
             prev = th[i];
         }
+        if (a & Act.HEDGE != 0) {
+            if (r.hedgeAsset == asset || !markets.isEnabled(r.hedgeAsset)) revert InvalidRule("hedge asset");
+            if (r.hedgeRatioBps == 0 || r.hedgeRatioBps > MAX_HEDGE_RATIO) revert InvalidRule("hedge ratio");
+            // auto-unhedge is mandatory: a hedge rule without an unhedge deadline is invalid
+            if (r.unhedgeAfter < MIN_UNHEDGE || r.unhedgeAfter > MAX_UNHEDGE) revert InvalidRule("unhedge");
+        } else if (r.hedgeAsset != 0 || r.hedgeRatioBps != 0 || r.unhedgeAfter != 0) {
+            revert InvalidRule("hedge fields without hedge");
+        }
     }
 
     /// True when `n` is at least as protective as `o` on every field.
     function isTighter(Rule memory o, Rule memory n) public pure returns (bool) {
         if (o.actions & ~n.actions != 0) return false;
-        uint8[3] memory bit = [Act.ALERT, Act.TRIM, Act.FLATTEN];
-        uint16[3] memory ot = [o.alertBps, o.trimBps, o.flattenBps];
-        uint16[3] memory nt = [n.alertBps, n.trimBps, n.flattenBps];
-        for (uint256 i; i < 3; ++i) {
+        uint8[4] memory bit = [Act.ALERT, Act.TRIM, Act.HEDGE, Act.FLATTEN];
+        uint16[4] memory ot = [o.alertBps, o.trimBps, o.hedgeBps, o.flattenBps];
+        uint16[4] memory nt = [n.alertBps, n.trimBps, n.hedgeBps, n.flattenBps];
+        for (uint256 i; i < 4; ++i) {
             if (o.actions & bit[i] != 0 && nt[i] < ot[i]) return false;
+        }
+        if (o.actions & Act.HEDGE != 0) {
+            // any change to the hedge leg itself counts as loosening
+            if (n.hedgeAsset != o.hedgeAsset || n.unhedgeAfter != o.unhedgeAfter || n.hedgeRatioBps != o.hedgeRatioBps) {
+                return false;
+            }
         }
         return n.bandBps >= o.bandBps && n.stepBps >= o.stepBps && n.delay <= o.delay
             && n.dailySteps >= o.dailySteps && n.notionalCap >= o.notionalCap && n.maxSlippageBps == o.maxSlippageBps;
@@ -196,6 +218,10 @@ contract Rules {
 
     function stateOf(address user, uint32 asset) external view returns (State memory) {
         return _s[user][asset];
+    }
+
+    function versionOf(address user, uint32 asset) external view returns (uint64) {
+        return _s[user][asset].version;
     }
 
     function isArmed(address user, uint32 asset) external view returns (bool) {

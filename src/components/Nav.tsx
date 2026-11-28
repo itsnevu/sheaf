@@ -23,7 +23,11 @@ export function Nav() {
   return (
     <header className="nav">
       <div className="wrap">
-        <Link href="/" className="brand">VEXLON</Link>
+        <Link href="/" className="brand">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark.webp" alt="" />
+          <span>VEXLON</span>
+        </Link>
         <nav className="links">
           {LINKS.map(([href, label]) => (
             <Link key={href} href={href} className={path === href || (href !== "/" && path.startsWith(href.split("/").slice(0, 2).join("/"))) ? "on" : ""}>

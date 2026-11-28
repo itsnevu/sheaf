@@ -129,7 +129,7 @@ contract ScenariosTest is Base {
     function test_fullFlow_arm_trim_flatten() public {
         _onboard(user, BTC, 12_000e6, 1e8, 5e6);
         Rule memory r = _rule(BTC);
-        r.actions = Act.ALL;
+        r.actions = Act.ALERT | Act.TRIM | Act.FLATTEN;
         r.delay = 60;
         _setArm(user, BTC, r, Rigidity.LOCKED);
 
@@ -170,11 +170,11 @@ contract ScenariosTest is Base {
         Rule memory r = _rule(BTC);
         _setArm(user, BTC, r, Rigidity.LOCKED);
         Rule memory tight = _copy(r);
-        tight.actions = Act.ALL;
+        tight.actions = Act.ALERT | Act.TRIM | Act.FLATTEN;
         tight.trimBps = 1900;
         vm.prank(user);
         rules.setRule(BTC, tight, Rigidity.LOCKED);
-        assertEq(rules.ruleOf(user, BTC).actions, Act.ALL);
+        assertEq(rules.ruleOf(user, BTC).actions, Act.ALERT | Act.TRIM | Act.FLATTEN);
         assertFalse(rules.stateOf(user, BTC).hasPending);
         Rules.State memory s = rules.stateOf(user, BTC);
         assertEq(s.version, 2);

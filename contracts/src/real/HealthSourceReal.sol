@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.24;
+
+import {IHealthSource, PositionData} from "../interfaces/IVexlon.sol";
+
+/// Real health backend over HyperCore read precompiles in the L1Read layout (the layout
+/// HyperEVM publishes and the one third-party Elysium shims mirror byte for byte):
+///   position(address user, uint16 perp)            -> (int64 szi, uint64 entryNtl, int64 isolatedRawUsd, uint32 leverage, bool isIsolated)
+///   markPx(uint32 perp)                            -> uint64, price with (6 - szDecimals) decimals
+///   perpAssetInfo(uint32 perp)                     -> (string coin, uint32 marginTableId, uint8 szDecimals, uint8 maxLeverage, bool onlyIsolated)
+///   accountMarginSummary(uint32 dex, address user) -> (int64 accountValue, uint64 marginUsed, uint64 ntlPos, int64 rawUsd)
+///
+/// ASSUMPTIONS until Kinetiq publishes the native ABI (see MAINNET_STATUS.md):
+///   1. The native precompile keeps this layout. Addresses are constructor arguments.
+///   2. A native read reverts when its HyperCore data is stale (Kinetiq: "reads fail
+///      visibly stale"), so a successful read is stamped with block.timestamp.
+///   3. Liquidation price is computed, not read. Maintenance margin is 1 / (2 * maxLeverage)
+///      of notional. In cross margin the other legs' maintenance is approximated with this
+///      asset's rate, plus a 10% buffer, so the estimate errs toward an earlier trigger.
+contract HealthSourceReal is IHealthSource {
+    address public immutable positionPc;
+    address public immutable markPxPc;
+    address public immutable perpInfoPc;
+    address public immutable marginSummaryPc;
+
+    struct L1Position {
+        int64 szi;
+        uint64 entryNtl;
+        int64 isolatedRawUsd;
+        uint32 leverage;
+        bool isIsolated;
+    }
+
+    struct PerpInfo {
+        string coin;
+        uint32 marginTableId;
+        uint8 szDecimals;
+        uint8 maxLeverage;
+        bool onlyIsolated;
+    }
+
+    struct MarginSummary {
+        int64 accountValue;
+        uint64 marginUsed;
+        uint64 ntlPos;
+        int64 rawUsd;
+    }
+
+    error PrecompileFailed(address pc);
+    error NoCode(address pc);
+
+    constructor(address position_, address markPx_, address perpInfo_, address marginSummary_) {
+        positionPc = position_;
+        markPxPc = markPx_;
+        perpInfoPc = perpInfo_;
+        marginSummaryPc = marginSummary_;
+    }
+
+    function _call(address pc, bytes memory input) internal view returns (bytes memory out) {
+        bool ok;
+        (ok, out) = pc.staticcall(input);
+        if (!ok || out.length == 0) revert PrecompileFailed(pc);
+    }
+
+    function position(address account, uint32 asset) external view override returns (PositionData memory p) {
+        PerpInfo memory info = abi.decode(_call(perpInfoPc, abi.encode(asset)), (PerpInfo));
+        L1Position memory lp = abi.decode(_call(positionPc, abi.encode(account, uint16(asset))), (L1Position));
+        uint64 rawMark = abi.decode(_call(markPxPc, abi.encode(asset)), (uint64));
+        MarginSummary memory ms = abi.decode(_call(marginSummaryPc, abi.encode(uint32(0), account)), (MarginSummary));
+
+        uint8 szd = info.szDecimals;
+        p.szi = int256(lp.szi) * int256(10 ** (8 - szd));
+        p.markPx = uint256(rawMark) * 10 ** (2 + szd);
+        uint256 absSz = p.szi >= 0 ? uint256(p.szi) : uint256(-p.szi);
+        p.entryPx = absSz == 0 ? 0 : uint256(lp.entryNtl) * 1e10 / absSz;
+        p.accountValue = ms.accountValue > 0 ? uint256(int256(ms.accountValue)) : 0;
+        p.marginUsed = ms.marginUsed;
+        p.updatedAt = uint64(block.timestamp);
+        if (absSz == 0 || info.maxLeverage == 0) return p;
+
+        uint256 mmrBps = 10000 / (2 * uint256(info.maxLeverage));
+        uint256 ntl = absSz * p.markPx / 1e10;
+        if (lp.isIsolated) {
+            p.liqPx = liqIsolated(p.szi, p.markPx, int256(lp.isolatedRawUsd), mmrBps);
+        } else {
+            uint256 others = ms.ntlPos > ntl ? ms.ntlPos - ntl : 0;
+            uint256 mmOthers = others * mmrBps * 11 / 10 / 10000;
+            p.liqPx = liqCross(p.szi, p.markPx, int256(p.accountValue), mmOthers, mmrBps);
+        }
+    }
+
+    /// Price where account value equals maintenance margin, other legs held at mark.
+    function liqCross(int256 s, uint256 m, int256 av, uint256 mmOthers, uint256 mmrBps) public pure returns (uint256) {
+        uint256 a = s >= 0 ? uint256(s) : uint256(-s);
+        int256 sm = int256(a * m / 1e10);
+        if (s > 0) {
+            int256 num = int256(mmOthers) - av + sm;
+            if (num <= 0) return 0;
+            return uint256(num) * 1e14 / (a * (10000 - mmrBps));
+        }
+        int256 num2 = av - int256(mmOthers) + sm;
+        if (num2 <= 0) return 0;
+        return uint256(num2) * 1e14 / (a * (10000 + mmrBps));
+    }
+
+    /// Isolated: rawUsd + s * p = |s| * p * mmr.
+    function liqIsolated(int256 s, uint256, int256 rawUsd, uint256 mmrBps) public pure returns (uint256) {
+        uint256 a = s >= 0 ? uint256(s) : uint256(-s);
+        if (s > 0) {
+            if (rawUsd >= 0) return 0;
+            return uint256(-rawUsd) * 1e14 / (a * (10000 - mmrBps));
+        }
+        if (rawUsd <= 0) return 0;
+        return uint256(rawUsd) * 1e14 / (a * (10000 + mmrBps));
+    }
+}

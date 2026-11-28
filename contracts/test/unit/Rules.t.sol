@@ -45,7 +45,7 @@ contract RulesTest is Base {
         r.notionalCap = 6_000_000e6;
         _expectInvalid(r, "notional cap");
         r = _copy(base);
-        r.actions = 8;
+        r.actions = 32;
         _expectInvalid(r, "actions");
         r = _copy(base);
         r.dailySteps = 0;

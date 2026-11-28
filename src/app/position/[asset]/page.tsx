@@ -19,7 +19,7 @@ export default function PositionPage() {
       <h1>Position {symbolOf(id)}</h1>
       <p className="lead">
         {MARKETS.map((m) => (
-          <Link key={m.id} href={`/position/${m.id}`} style={{ marginRight: 14, color: m.id === id ? "var(--text)" : undefined }}>{m.symbol}</Link>
+          <Link key={m.id} href={`/position/${m.id}`} style={{ marginRight: 14, color: m.id === id ? "var(--ink)" : "var(--muted)" }}>{m.symbol}</Link>
         ))}
       </p>
       <Gate>

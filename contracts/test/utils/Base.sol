@@ -5,7 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {VexlonDeploy, Suite} from "../../script/VexlonDeploy.sol";
 import {MockCore} from "../../src/mocks/MockCore.sol";
 import {MockUSDC} from "../../src/mocks/MockUSDC.sol";
-import {IERC20, IHealthSource, IOrderSink, Rule, Rigidity, Act} from "../../src/interfaces/IVexlon.sol";
+import {IERC20, Rule, Rigidity, Act} from "../../src/interfaces/IVexlon.sol";
 import {MarketRegistry} from "../../src/MarketRegistry.sol";
 import {Rules} from "../../src/Rules.sol";
 import {Permission} from "../../src/Permission.sol";
@@ -18,8 +18,8 @@ import {Slicer} from "../../src/Slicer.sol";
 abstract contract Base is Test {
     uint32 internal constant BTC = 0;
     uint32 internal constant ETH = 1;
-    uint32 internal constant SOL = 2;
-    uint32 internal constant HYPE = 3;
+    uint32 internal constant SOL = 5;
+    uint32 internal constant HYPE = 159;
 
     MockCore internal core;
     MockUSDC internal usdc;
@@ -48,9 +48,7 @@ abstract contract Base is Test {
     }
 
     function _deploySuite() internal {
-        Suite memory s = VexlonDeploy.deploy(
-            address(this), IERC20(address(usdc)), IHealthSource(address(core)), IOrderSink(address(core))
-        );
+        Suite memory s = VexlonDeploy.deploy(address(this), IERC20(address(usdc)), address(core), address(core));
         markets = s.markets;
         rules = s.rules;
         perms = s.perms;
@@ -68,7 +66,7 @@ abstract contract Base is Test {
         core.faucetMargin(margin);
         if (szi != 0) core.openPosition(asset, szi);
         core.approveAgent(address(sink), true);
-        perms.grant(keeper, Act.ALL, 0);
+        perms.grant(keeper, Act.ALL_SCOPES, 0);
         if (feeUsd > 0) {
             usdc.mint(who, feeUsd);
             usdc.approve(address(fees), feeUsd);
@@ -79,6 +77,15 @@ abstract contract Base is Test {
 
     function _rule(uint32 asset) internal view returns (Rule memory) {
         return rules.defaultRule(asset);
+    }
+
+    function _hedgeRule(uint32 asset, uint32 hedgeAsset) internal view returns (Rule memory r) {
+        r = rules.defaultRule(asset);
+        r.actions = Act.ALL;
+        r.hedgeAsset = hedgeAsset;
+        r.hedgeRatioBps = 5000;
+        r.unhedgeAfter = 4 hours;
+        r.delay = 60;
     }
 
     function _setArm(address who, uint32 asset, Rule memory r, Rigidity rig) internal {

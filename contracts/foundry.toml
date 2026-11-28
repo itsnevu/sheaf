@@ -10,7 +10,7 @@ optimizer = true
 optimizer_runs = 200
 via_ir = true
 remappings = ["forge-std/=lib/forge-std/src/"]
-fs_permissions = [{ access = "read-write", path = "./deployments" }]
+fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./config" }]
 
 [fuzz]
 runs = 1000
@@ -26,6 +26,7 @@ depth = 25
 
 [rpc_endpoints]
 elysium_testnet = "https://testnet-rpc.elysium.kinetiq.xyz"
+elysium_mainnet = "https://rpc.elysium.kinetiq.xyz"
 
 [lint]
 exclude_lints = ["unsafe-typecast", "block-timestamp", "mixed-case-variable", "mixed-case-function", "screaming-snake-case-immutable", "asm-keccak256", "erc20-unchecked-transfer"]

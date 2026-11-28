@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {IERC20, IHealthSource, IOrderSink} from "../src/interfaces/IVexlon.sol";
+import {IERC20} from "../src/interfaces/IVexlon.sol";
 import {MarketRegistry} from "../src/MarketRegistry.sol";
 import {Rules} from "../src/Rules.sol";
 import {Permission} from "../src/Permission.sol";
@@ -22,31 +22,34 @@ struct Suite {
     Slicer slicer;
 }
 
-/// Shared by tests and the deploy script so both wire the system identically.
-/// The caller (test contract or broadcasting EOA) must be `admin`.
+/// Shared by tests and deploy scripts so every environment is wired identically.
+/// The caller (test contract or broadcasting EOA) is the deployer: it binds the Slicer and
+/// lists the initial markets, then seals. `admin` owns every later change.
 library VexlonDeploy {
     uint256 internal constant FEE_PER_ACTION = 100_000; // 0.10 USDC
 
-    function deploy(address admin, IERC20 usdc, IHealthSource mockHealth, IOrderSink mockOrders)
+    function deploy(address admin, IERC20 usdc, address healthBackend, address orderBackend)
         internal
         returns (Suite memory s)
     {
         s.markets = new MarketRegistry(admin);
         s.rules = new Rules(s.markets);
         s.perms = new Permission();
-        s.health = new HealthSource(admin, mockHealth);
-        s.sink = new OrderSink(admin, mockOrders);
+        s.health = new HealthSource(admin, healthBackend);
+        s.sink = new OrderSink(admin, orderBackend);
         s.fees = new FeeEscrow(usdc, FEE_PER_ACTION);
-        s.risk = new RiskScore(s.health);
+        s.risk = new RiskScore(s.health, s.rules);
         s.slicer = new Slicer(s.rules, s.perms, s.health, s.sink, s.fees, s.markets, s.risk);
         s.sink.bindSlicer(address(s.slicer));
         s.fees.bindSlicer(address(s.slicer));
     }
 
+    /// HyperCore perp indexes: 0 BTC, 1 ETH, 5 SOL, 159 HYPE.
     function listDefaultMarkets(MarketRegistry m) internal {
-        m.list(0, "BTC", 5_000_000e6, 40);
-        m.list(1, "ETH", 2_500_000e6, 25);
-        m.list(2, "SOL", 1_000_000e6, 20);
-        m.list(3, "HYPE", 1_000_000e6, 10);
+        m.bootstrap(0, "BTC", 5_000_000e6, 40);
+        m.bootstrap(1, "ETH", 2_500_000e6, 25);
+        m.bootstrap(5, "SOL", 1_000_000e6, 20);
+        m.bootstrap(159, "HYPE", 1_000_000e6, 10);
+        m.seal();
     }
 }

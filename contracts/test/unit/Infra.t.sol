@@ -2,9 +2,11 @@
 pragma solidity 0.8.24;
 
 import {Base} from "../utils/Base.sol";
-import {Timelocked} from "../../src/lib/Timelocked.sol";
-import {HealthSource, PrecompileHealthBackend} from "../../src/HealthSource.sol";
-import {OrderSink, CoreWriterOrderBackend} from "../../src/OrderSink.sol";
+import {BackendRouter} from "../../src/lib/BackendRouter.sol";
+import {HealthSource} from "../../src/HealthSource.sol";
+import {HealthSourceReal} from "../../src/real/HealthSourceReal.sol";
+import {OrderSink} from "../../src/OrderSink.sol";
+import {OrderSinkReal} from "../../src/real/OrderSinkReal.sol";
 import {MarketRegistry} from "../../src/MarketRegistry.sol";
 import {FeeEscrow} from "../../src/FeeEscrow.sol";
 import {Permission} from "../../src/Permission.sol";
@@ -33,34 +35,33 @@ contract HealthSourceTest is Base {
         health.readFresh(user, 77);
     }
 
-    function test_flagNeeds48hAndAddressStays() public {
-        PrecompileHealthBackend real = new PrecompileHealthBackend();
+    function test_swapNeeds48hAndAddressStays() public {
+        HealthSourceReal real = new HealthSourceReal(address(0x800), address(0x806), address(0x80a), address(0x80f));
         address before = address(health);
-        health.queueFlag(true, address(real));
+        health.queueBackend(address(real));
         vm.expectRevert();
-        health.applyFlag();
+        health.applyBackend();
         _skip(48 hours - 1);
         vm.expectRevert();
-        health.applyFlag();
+        health.applyBackend();
         _skip(1);
-        health.applyFlag();
-        assertTrue(health.useReal());
-        assertEq(address(health.backend()), address(real));
+        health.applyBackend();
+        assertEq(health.backend(), address(real));
         assertEq(address(health), before);
-        vm.expectRevert(PrecompileHealthBackend.NotLive.selector);
-        health.position(user, BTC);
+        vm.expectRevert(abi.encodeWithSelector(HealthSourceReal.PrecompileFailed.selector, address(0x80a)));
+        health.position(user, BTC); // no precompile in this environment
     }
 
     function test_adminOnlyAndTransfer() public {
         vm.prank(stranger);
-        vm.expectRevert(Timelocked.NotAdmin.selector);
-        health.queueFlag(false, address(0));
-        health.queueFlag(false, address(0));
-        health.cancelFlag();
-        vm.expectRevert(Timelocked.NothingQueued.selector);
-        health.applyFlag();
-        vm.expectRevert(Timelocked.ZeroAddress.selector);
-        health.queueFlag(true, address(0));
+        vm.expectRevert(BackendRouter.NotAdmin.selector);
+        health.queueBackend(address(1));
+        health.queueBackend(address(1));
+        health.cancelBackend();
+        vm.expectRevert(BackendRouter.NothingQueued.selector);
+        health.applyBackend();
+        vm.expectRevert(BackendRouter.ZeroAddress.selector);
+        health.queueBackend(address(0));
         health.proposeAdmin(stranger);
         vm.prank(stranger);
         health.acceptAdmin();
@@ -105,16 +106,16 @@ contract OrderSinkTest is Base {
         sink.submit(Order(user, BTC, false, 1, 1e7, true));
     }
 
-    function test_realBackendStub() public {
-        CoreWriterOrderBackend real = new CoreWriterOrderBackend(address(sink));
-        vm.expectRevert(CoreWriterOrderBackend.NotRouter.selector);
+    function test_realBackendOnlyRouter() public {
+        OrderSinkReal real = new OrderSinkReal(address(0x3333), address(0x80a));
+        vm.expectRevert(OrderSinkReal.NotRouter.selector);
         real.submit(Order(user, BTC, false, 1, 1, true));
-        sink.queueFlag(true, address(real));
-        _skip(48 hours);
-        sink.applyFlag();
-        vm.prank(address(slicer));
-        vm.expectRevert(CoreWriterOrderBackend.NotLive.selector);
-        sink.submit(Order(user, BTC, false, 1, 1, true));
+        real.bindRouter(address(sink));
+        vm.expectRevert(OrderSinkReal.AlreadyBound.selector);
+        real.bindRouter(address(this));
+        vm.prank(stranger);
+        vm.expectRevert(OrderSinkReal.NotRouter.selector);
+        real.submit(Order(user, BTC, false, 1, 1, true));
     }
 }
 
@@ -130,6 +131,14 @@ contract MarketRegistryTest is Base {
         markets.tighten(BTC, 6_000_000e6, 40);
         markets.tighten(BTC, 1_000_000e6, 20);
         assertEq(markets.market(BTC).maxNotional, 1_000_000e6);
+    }
+
+    function test_bootstrapSealed() public {
+        vm.expectRevert(MarketRegistry.NotAdmin.selector);
+        markets.bootstrap(9, "X", 1, 1);
+        vm.prank(stranger);
+        vm.expectRevert(MarketRegistry.NotAdmin.selector);
+        markets.bootstrap(9, "X", 1, 1);
     }
 
     function test_access() public {
@@ -170,7 +179,7 @@ contract PermissionTest is Base {
         vm.expectRevert(Permission.BadScopes.selector);
         perms.grant(keeper, 0, 0);
         vm.expectRevert(Permission.BadScopes.selector);
-        perms.grant(keeper, 8, 0);
+        perms.grant(keeper, 32, 0);
         vm.expectRevert(Permission.BadScopes.selector);
         perms.grant(user, 1, 0);
         for (uint160 i = 1; i <= 8; ++i) perms.grant(address(i), 1, 0);

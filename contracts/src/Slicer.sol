@@ -11,12 +11,12 @@ import {MarketRegistry} from "./MarketRegistry.sol";
 import {RiskScore} from "./RiskScore.sol";
 
 /// The slice primitive: slice(size, step, delay). Each call executes at most one paced
-/// slice, so no protection ever depends on reacting inside a single block.
-/// This is the only contract allowed to call OrderSink.
+/// slice. This is the only contract allowed to call OrderSink.
 ///
-/// Actions: ALERT (event only), TRIM (reduce-only slice), FLATTEN (reduce-only slice).
-/// The user's own `flatten` works in every state: armed or not, any rigidity, zero fee
-/// balance, stale or missing data. It is reduce-only and never disarms the rule.
+/// Ladder: ALERT -> TRIM -> HEDGE (auto-unhedge installed in the same step) -> FLATTEN.
+/// Every order is reduce-only except the slice that opens a hedge leg.
+/// The user's own `flatten` and `unhedge` work in every state: armed or not, any rigidity,
+/// zero fee balance, stale or missing data, market disabled.
 contract Slicer {
     uint16 public constant MIN_FLATTEN_STEP = 2500;
     uint256 public constant MIN_SLICE_NOTIONAL = 1e6; // 1 USDC: no dust slices
@@ -34,14 +34,24 @@ contract Slicer {
         uint32 day;
         uint16 stepsToday;
         uint8 latched; // hysteresis bit per action
-        uint128 cutNotional; // sum of trim slices (USDC 1e6), never above rule.notionalCap
-        uint128 flattenBase; // |size| when the current flatten run started: slices are linear
-        uint64 ruleVersion; // cutNotional is the budget used under this rule version
+        uint128 cutNotional; // trim budget used under `ruleVersion` (USDC 1e6)
+        uint128 flattenBase; // |size| when the current automated flatten run started
+        uint64 ruleVersion;
+        // hedge leg
+        int128 hedgeSzi;
+        uint128 hedgePeak;
+        uint32 hedgeAsset;
+        uint64 hedgeOpenedAt;
+        uint64 unhedgeDeadline; // non-zero whenever hedgeSzi != 0
+        uint16 unhedgeRecoverBps;
+        uint16 hedgeRatioBps;
     }
 
     struct Stats {
         uint32 alerts;
         uint32 trims;
+        uint32 hedges;
+        uint32 unhedges;
         uint32 flattens;
         uint128 trimmedUsd;
         uint128 protectedUsd; // estimate: notional removed * distance to liquidation
@@ -63,6 +73,8 @@ contract Slicer {
         address keeper
     );
     event NotTriggered(address indexed user, uint32 indexed asset, uint8 action, uint256 distanceBps);
+    event HedgeOpened(address indexed user, uint32 indexed asset, uint32 hedgeAsset, uint64 unhedgeDeadline, uint16 recoverBps);
+    event HedgeClosed(address indexed user, uint32 indexed asset);
 
     error NotPermitted();
     error NotArmed();
@@ -74,6 +86,11 @@ contract Slicer {
     error CapReached();
     error BadStep();
     error Reentrant();
+    error HedgeFull();
+    error InsufficientMarginForHedge(uint256 free, uint256 needed);
+    error NoHedge();
+    error UnhedgeNotDue();
+    error NothingEligible();
 
     constructor(
         Rules rules_,
@@ -100,6 +117,8 @@ contract Slicer {
         _lock = 1;
     }
 
+    // ================================================================ ladder
+
     function alert(address user, uint32 asset) external nonReentrant returns (bool) {
         return _act(user, asset, Act.ALERT);
     }
@@ -108,9 +127,25 @@ contract Slicer {
         return _act(user, asset, Act.TRIM);
     }
 
-    /// Rule-driven flatten, one slice per call.
+    function hedge(address user, uint32 asset) external nonReentrant returns (bool) {
+        return _act(user, asset, Act.HEDGE);
+    }
+
     function autoFlatten(address user, uint32 asset) external nonReentrant returns (bool) {
         return _act(user, asset, Act.FLATTEN);
+    }
+
+    /// Portfolio scale: trims the weakest eligible open position first, under that
+    /// position's own rule and trigger.
+    function portfolioTrim(address user) external nonReentrant returns (bool, uint32) {
+        RiskScore.PositionRisk[] memory ps = risk.ranked(user);
+        for (uint256 i; i < ps.length; ++i) {
+            uint32 a = ps[i].asset;
+            if (!rules.isArmed(user, a) || rules.ruleOf(user, a).actions & Act.TRIM == 0) continue;
+            if (!markets.isEnabled(a)) continue;
+            return (_act(user, a, Act.TRIM), a);
+        }
+        revert NothingEligible();
     }
 
     function _act(address user, uint32 asset, uint8 action) internal returns (bool) {
@@ -125,58 +160,165 @@ contract Slicer {
 
         Track storage t = _t[user][asset];
         uint256 d = risk.distanceBps(p.szi, p.markPx, p.liqPx);
-        uint16 th = action == Act.ALERT ? r.alertBps : action == Act.TRIM ? r.trimBps : r.flattenBps;
+        uint16 th = action == Act.ALERT
+            ? r.alertBps
+            : action == Act.TRIM ? r.trimBps : action == Act.HEDGE ? r.hedgeBps : r.flattenBps;
         bool flattenRun = action == Act.FLATTEN && t.flattenBase != 0; // a started flatten finishes
         if (!flattenRun && !_triggered(t, action, th, r.bandBps, d)) {
             emit NotTriggered(user, asset, action, d);
             return false;
         }
-        _pace(t, r, action != Act.FLATTEN);
+        _pace(t, r.delay, r.dailySteps, action != Act.FLATTEN);
         if (msg.sender != user) fees.charge(user, msg.sender); // empty balance: whole action reverts
 
-        uint256 sz;
-        uint256 n;
-        if (action == Act.TRIM) {
-            sz = _abs(p.szi) * r.stepBps / 10000;
-            if (sz == 0) sz = _abs(p.szi);
-            n = risk.notionalOf(int256(sz), p.markPx);
-            uint64 v = rules.stateOf(user, asset).version;
-            if (t.ruleVersion != v) {
-                t.ruleVersion = v; // a new rule brings its own notional budget
-                t.cutNotional = 0;
-            }
-            uint256 remaining = r.notionalCap > t.cutNotional ? r.notionalCap - t.cutNotional : 0;
-            if (n > remaining) {
-                sz = remaining * 1e10 / p.markPx;
-                n = risk.notionalOf(int256(sz), p.markPx);
-            }
-            if (sz == 0 || n < MIN_SLICE_NOTIONAL) revert CapReached();
-            t.cutNotional += uint128(n); // counted at intent; fills can only be smaller
-            _stats[user].trims += 1;
-            _stats[user].trimmedUsd += uint128(n);
-        } else if (action == Act.FLATTEN) {
-            uint16 step = r.stepBps > MIN_FLATTEN_STEP ? r.stepBps : MIN_FLATTEN_STEP;
-            uint256 absSz = _abs(p.szi);
-            if (t.flattenBase == 0 || t.flattenBase < absSz) t.flattenBase = uint128(absSz);
-            sz = uint256(t.flattenBase) * step / 10000;
-            if (sz == 0 || sz >= absSz || risk.notionalOf(int256(absSz - sz), p.markPx) < MIN_SLICE_NOTIONAL) {
-                sz = absSz; // last slice closes the remainder, no dust left behind
-                t.flattenBase = 0;
-            }
-            n = risk.notionalOf(int256(sz), p.markPx);
-            _stats[user].flattens += 1;
-        } else {
+        if (action == Act.ALERT) {
             _stats[user].alerts += 1;
+            _emit(user, asset, Act.ALERT, 0, p.markPx, 0, d);
+        } else if (action == Act.TRIM) {
+            _trim(user, asset, r, p, t, d);
+        } else if (action == Act.HEDGE) {
+            _hedge(user, asset, r, p, t, d);
+        } else {
+            _flattenSlice(user, asset, r, p, t, d);
         }
-        if (sz != 0) {
-            bool isBuy = p.szi < 0;
-            uint256 lim = isBuy ? p.markPx * (10000 + r.maxSlippageBps) / 10000 : p.markPx * (10000 - r.maxSlippageBps) / 10000;
-            _send(user, asset, isBuy, sz, lim);
-            _stats[user].protectedUsd += uint128(n * d / 10000);
-        }
-        emit ActionExecuted(user, asset, action, sz, p.markPx, n, d, rules.ruleHashOf(user, asset), msg.sender);
         return true;
     }
+
+    function _trim(address user, uint32 asset, Rule memory r, PositionData memory p, Track storage t, uint256 d) internal {
+        uint64 v = rules.versionOf(user, asset);
+        if (t.ruleVersion != v) {
+            t.ruleVersion = v; // a new rule version brings its own notional budget
+            t.cutNotional = 0;
+        }
+        uint256 sz = _abs(p.szi) * r.stepBps / 10000;
+        if (sz == 0) sz = _abs(p.szi);
+        uint256 n = risk.notionalOf(int256(sz), p.markPx);
+        uint256 remaining = r.notionalCap > t.cutNotional ? r.notionalCap - t.cutNotional : 0;
+        if (n > remaining) {
+            sz = remaining * 1e10 / p.markPx;
+            n = risk.notionalOf(int256(sz), p.markPx);
+        }
+        if (sz == 0 || n < MIN_SLICE_NOTIONAL) revert CapReached();
+        t.cutNotional += uint128(n); // counted at intent; fills can only be smaller
+        _send(user, asset, p.szi < 0, sz, _limit(p.szi < 0, p.markPx, r.maxSlippageBps), true);
+        _stats[user].trims += 1;
+        _stats[user].trimmedUsd += uint128(n);
+        _stats[user].protectedUsd += uint128(n * d / 10000);
+        _emit(user, asset, Act.TRIM, sz, p.markPx, n, d);
+    }
+
+    function _flattenSlice(address user, uint32 asset, Rule memory r, PositionData memory p, Track storage t, uint256 d)
+        internal
+    {
+        uint16 step = r.stepBps > MIN_FLATTEN_STEP ? r.stepBps : MIN_FLATTEN_STEP;
+        uint256 absSz = _abs(p.szi);
+        if (t.flattenBase == 0 || t.flattenBase < absSz) t.flattenBase = uint128(absSz);
+        uint256 sz = uint256(t.flattenBase) * step / 10000;
+        if (sz == 0 || sz >= absSz || risk.notionalOf(int256(absSz - sz), p.markPx) < MIN_SLICE_NOTIONAL) {
+            sz = absSz; // last slice closes the remainder
+            t.flattenBase = 0;
+        }
+        uint256 n = risk.notionalOf(int256(sz), p.markPx);
+        _send(user, asset, p.szi < 0, sz, _limit(p.szi < 0, p.markPx, r.maxSlippageBps), true);
+        _stats[user].flattens += 1;
+        _stats[user].protectedUsd += uint128(n * d / 10000);
+        _emit(user, asset, Act.FLATTEN, sz, p.markPx, n, d);
+    }
+
+    function _hedge(address user, uint32 asset, Rule memory r, PositionData memory p, Track storage t, uint256 d) internal {
+        if (t.hedgeSzi != 0 && t.hedgeAsset != r.hedgeAsset) revert HedgeFull();
+        PositionData memory hp = health.readFresh(user, r.hedgeAsset);
+        uint256 mainN = risk.notionalOf(p.szi, p.markPx);
+        uint256 capN = mainN * r.hedgeRatioBps / 10000; // <= 70% by rule validation
+        uint256 curN = risk.notionalOf(int256(t.hedgeSzi), hp.markPx);
+        if (curN >= capN) revert HedgeFull();
+        uint256 sliceN = mainN * r.stepBps / 10000;
+        if (sliceN > capN - curN) sliceN = capN - curN;
+        uint256 hsz = sliceN * 1e10 / hp.markPx;
+        sliceN = risk.notionalOf(int256(hsz), hp.markPx);
+        if (hsz == 0 || sliceN < MIN_SLICE_NOTIONAL) revert HedgeFull();
+
+        uint256 free = p.accountValue > p.marginUsed ? p.accountValue - p.marginUsed : 0;
+        uint256 need = sliceN / markets.market(r.hedgeAsset).maxLeverage + 1;
+        if (free < need) revert InsufficientMarginForHedge(free, need);
+
+        bool isBuy = p.szi < 0; // opposite exposure to the main leg
+        if (t.hedgeSzi == 0) {
+            // invariant: the auto-unhedge is installed in the same step that opens the hedge
+            t.hedgeAsset = r.hedgeAsset;
+            t.hedgeOpenedAt = uint64(block.timestamp);
+            t.unhedgeDeadline = uint64(block.timestamp + r.unhedgeAfter);
+            t.unhedgeRecoverBps = r.hedgeBps + r.bandBps;
+            t.hedgeRatioBps = r.hedgeRatioBps;
+            emit HedgeOpened(user, asset, r.hedgeAsset, t.unhedgeDeadline, t.unhedgeRecoverBps);
+        }
+        t.hedgeSzi += isBuy ? int128(int256(hsz)) : -int128(int256(hsz));
+        uint256 absH = _abs(t.hedgeSzi);
+        if (absH > t.hedgePeak) t.hedgePeak = uint128(absH);
+        _send(user, r.hedgeAsset, isBuy, hsz, _limit(isBuy, hp.markPx, r.maxSlippageBps), false);
+        _stats[user].hedges += 1;
+        _emit(user, asset, Act.HEDGE, hsz, hp.markPx, sliceN, d);
+    }
+
+    // ================================================================ unhedge
+
+    /// Closes the hedge leg.
+    ///   the user: always, in any state, no fee, no data needed, whole leg at once
+    ///   a keeper (UNHEDGE scope): slice by slice, when risk has passed (distance >= hedge
+    ///     threshold + band), when the rule is disarmed or hedging switched off, when the main
+    ///     leg is closed, or past the deadline
+    function unhedge(address user, uint32 asset) external nonReentrant returns (bool) {
+        Track storage t = _t[user][asset];
+        if (t.hedgeSzi == 0) revert NoHedge();
+        bool self = msg.sender == user;
+        Rule memory r = rules.ruleOf(user, asset);
+        if (!self) {
+            if (!perms.isAllowed(user, msg.sender, Act.UNHEDGE)) revert NotPermitted();
+            if (!_unhedgeDue(user, asset, t)) revert UnhedgeNotDue();
+            _pace(t, r.delay == 0 ? 60 : r.delay, 0, false);
+            fees.charge(user, msg.sender);
+        }
+        uint256 absH = _abs(t.hedgeSzi);
+        uint256 sz = self ? absH : uint256(t.hedgePeak) * (r.stepBps == 0 ? 5000 : r.stepBps) / 10000;
+        if (sz == 0 || sz > absH || block.timestamp >= uint256(t.unhedgeDeadline) + 1 hours) sz = absH;
+        bool isBuy = t.hedgeSzi < 0;
+        uint32 hAsset = t.hedgeAsset;
+        uint256 limitPx = isBuy ? type(uint64).max : 1;
+        try health.position(user, hAsset) returns (PositionData memory hp) {
+            if (hp.markPx != 0) limitPx = _limit(isBuy, hp.markPx, r.maxSlippageBps == 0 ? 100 : r.maxSlippageBps);
+        } catch {}
+        t.hedgeSzi += isBuy ? int128(int256(sz)) : -int128(int256(sz));
+        if (t.hedgeSzi == 0) {
+            t.hedgePeak = 0;
+            t.hedgeAsset = 0;
+            t.hedgeOpenedAt = 0;
+            t.unhedgeDeadline = 0;
+            t.unhedgeRecoverBps = 0;
+            t.hedgeRatioBps = 0;
+            emit HedgeClosed(user, asset);
+        }
+        _send(user, hAsset, isBuy, sz, limitPx, true);
+        _stats[user].unhedges += 1;
+        _emit(user, asset, Act.UNHEDGE, sz, limitPx, 0, 0);
+        return true;
+    }
+
+    function _unhedgeDue(address user, uint32 asset, Track storage t) internal view returns (bool) {
+        if (block.timestamp >= t.unhedgeDeadline) return true;
+        if (!rules.isArmed(user, asset)) return true;
+        if (rules.ruleOf(user, asset).actions & Act.HEDGE == 0) return true;
+        PositionData memory p = health.readFresh(user, asset);
+        if (p.szi == 0) return true;
+        return risk.distanceBps(p.szi, p.markPx, p.liqPx) >= t.unhedgeRecoverBps;
+    }
+
+    function unhedgeDue(address user, uint32 asset) external view returns (bool) {
+        Track storage t = _t[user][asset];
+        if (t.hedgeSzi == 0) return false;
+        return _unhedgeDue(user, asset, t);
+    }
+
+    // ================================================================ user exit
 
     /// The user's own flatten. `closeLong` is used only when the position cannot be read.
     function flatten(uint32 asset, uint16 stepBps, uint64 worstPx, bool closeLong) external nonReentrant {
@@ -194,10 +336,12 @@ contract Slicer {
             }
         } catch {}
         uint256 limitPx = worstPx != 0 ? worstPx : (isBuy ? type(uint64).max : 1);
-        _send(user, asset, isBuy, sz, limitPx);
+        _send(user, asset, isBuy, sz, limitPx, true);
         _stats[user].flattens += 1;
-        emit ActionExecuted(user, asset, Act.FLATTEN, sz, limitPx, 0, 0, rules.ruleHashOf(user, asset), user);
+        _emit(user, asset, Act.FLATTEN, sz, limitPx, 0, 0);
     }
+
+    // ================================================================ internals
 
     function _triggered(Track storage t, uint8 action, uint16 th, uint16 band, uint256 d) internal returns (bool) {
         bool latched = t.latched & action != 0;
@@ -209,8 +353,8 @@ contract Slicer {
         return false;
     }
 
-    function _pace(Track storage t, Rule memory r, bool countsDaily) internal {
-        uint64 next = t.lastSliceAt + r.delay;
+    function _pace(Track storage t, uint32 delay, uint16 dailySteps, bool countsDaily) internal {
+        uint64 next = t.lastSliceAt + delay;
         if (t.lastSliceAt != 0 && block.timestamp < next) revert TooSoon(next);
         uint32 today = uint32(block.timestamp / 1 days);
         if (t.day != today) {
@@ -218,22 +362,31 @@ contract Slicer {
             t.stepsToday = 0;
         }
         if (countsDaily) {
-            if (t.stepsToday >= r.dailySteps) revert DailyLimit();
+            if (t.stepsToday >= dailySteps) revert DailyLimit();
             t.stepsToday += 1;
         }
         t.lastSliceAt = uint64(block.timestamp);
     }
 
-    /// Every order is reduce-only. Vexlon never opens or increases a position.
-    function _send(address user, uint32 asset, bool isBuy, uint256 sz, uint256 limitPx) internal {
+    function _send(address user, uint32 asset, bool isBuy, uint256 sz, uint256 limitPx, bool reduceOnly) internal {
         if (sz > type(uint64).max) sz = type(uint64).max;
         if (limitPx > type(uint64).max) limitPx = type(uint64).max;
-        sink.submit(Order(user, asset, isBuy, uint64(limitPx), uint64(sz), true));
+        sink.submit(Order(user, asset, isBuy, uint64(limitPx), uint64(sz), reduceOnly));
+    }
+
+    function _emit(address user, uint32 asset, uint8 action, uint256 sz, uint256 px, uint256 n, uint256 d) internal {
+        emit ActionExecuted(user, asset, action, sz, px, n, d, rules.ruleHashOf(user, asset), msg.sender);
+    }
+
+    function _limit(bool isBuy, uint256 px, uint16 slip) internal pure returns (uint256) {
+        return isBuy ? px * (10000 + slip) / 10000 : px * (10000 - slip) / 10000;
     }
 
     function _abs(int256 x) internal pure returns (uint256) {
         return x >= 0 ? uint256(x) : uint256(-x);
     }
+
+    // ================================================================ views
 
     function trackOf(address user, uint32 asset) external view returns (Track memory) {
         return _t[user][asset];

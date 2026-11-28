@@ -152,7 +152,7 @@ contract SlicerTest is Base {
         address u2 = makeAddr("u2");
         _onboard(u2, BTC, 10_000e6, 1e8, 5e6);
         Rule memory r = _rule(BTC);
-        r.actions = Act.ALL;
+        r.actions = Act.ALERT | Act.TRIM | Act.FLATTEN;
         _setArm(u2, BTC, r, Rigidity.LOCKED);
         core.setMark(BTC, 53_000e8);
         vm.prank(keeper);
@@ -183,9 +183,9 @@ contract SlicerTest is Base {
 
     function test_userFlattenHealthDown() public {
         BrokenHealth b = new BrokenHealth();
-        health.queueFlag(true, address(b));
+        health.queueBackend(address(b));
         _skip(48 hours);
-        health.applyFlag();
+        health.applyBackend();
         vm.prank(user);
         slicer.flatten(BTC, 10000, 0, true);
         assertEq(_szi(user, BTC), 0);
