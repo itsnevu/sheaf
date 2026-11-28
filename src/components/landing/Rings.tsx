@@ -2,14 +2,17 @@
 
 import { useEffect, useRef } from "react";
 
-// Concentric halftone rings, always ink on cream. The outermost ring is liquidation and is
-// the densest. As health drops the inner rings crowd outward toward it and get denser:
-// danger is shown by dot density, never by colour. Drawn only when inputs or size change,
-// and not at all while off screen.
+// The Elysium mark (a circle of stacked chevrons) rendered as a halftone of ink dots.
+// The outer circle is the liquidation line and is always the densest band. As health drops
+// the dots grow and pack tighter, so danger reads as density, never as colour. Drawn only
+// when inputs or size change, and not while off screen.
 
 const INK = "#0b0e14";
+// Elysium logomark, viewBox 0 0 364 364, even-odd fill (from the official asset)
+const ELYSIUM =
+  "M364 182c0 100.516-81.484 182-182 182S0 282.516 0 182 81.484 0 182 0s182 81.484 182 182M181.878 14.911 81.105 73.093l34.443 19.885 66.33-38.295 66.013 38.112 34.443-19.886zm-.158 56.544-51.506 29.737 11.992 6.924 39.513-22.814 39.795 22.976 11.992-6.924zm-19.18 48.399-7.652-4.417 26.832-15.491 27.112 15.653-8.015 4.617-19.472-11.225zM59.56 70.331l-5.94 3.43c-14.761 17.03-26.19 37.029-33.271 58.98l39.212-22.639 60.864 35.14 34.446-19.884zm0 56.546-44.277 25.564q-.3 1.542-.57 3.094l9.601 5.539 35.246-20.349 34.353 19.833 11.934-6.958zm0 38.433 13.057 7.538 8.606-4.973-21.662-12.507-22.565 13.028 8.608 4.972zm244.88-94.98 5.941 3.43c14.761 17.032 26.19 37.03 33.271 58.981l-39.212-22.639-60.864 35.14-34.446-19.884zm0 56.547 44.278 25.564q.299 1.542.57 3.094l-9.602 5.539-35.245-20.349-34.353 19.833-11.934-6.958zm0 38.433-13.056 7.538-8.606-4.973 21.662-12.507 22.565 13.028-8.608 4.972zm-123.074-46.385L76.899 179.239l34.443 19.886 70.024-40.428 70.587 40.754 34.502-19.852zm.016 56.544-55.506 32.046 11.992 6.924 43.513-25.122 44.032 25.421 12.008-6.915zm0 28.491-30.832 17.801 8.61 4.971 22.222-12.83 22.712 13.113 8.621-4.965zm170.426-17.911.014-2.194c0-6.848-.405-13.6-1.193-20.236l-27.052 15.619 27.864 16.084q.308-4.604.367-9.273m-339.616 0-.014-2.194c0-6.848.405-13.601 1.193-20.236l27.052 15.619-27.864 16.084a172 172 0 0 1-.367-9.273m9.11 53.94 37.356-21.567 64.595 37.294 34.438-19.889-99.033-57.177-45.327 26.17a169 169 0 0 0 7.972 35.169m37.373-4.795-32.008 18.479a169 169 0 0 0 5.26 10.812l26.747-15.443 38.062 21.975 11.993-6.924zm0 28.491L38.29 275.454a170 170 0 0 0 4.789 7.177l15.595-9.004 16.768 9.681 8.61-4.97zm284.023-23.696-37.356-21.567-64.594 37.294-34.438-19.889 99.032-57.177 45.328 26.17a169 169 0 0 1-7.972 35.169m-37.372-4.795 32.007 18.479a169 169 0 0 1-5.259 10.812l-26.747-15.443-38.062 21.975-11.994-6.924zm0 28.491 20.384 11.769a170 170 0 0 1-4.789 7.177l-15.595-9.004-16.768 9.681-8.611-4.97zm-123.96-32.663-121.92 70.391a170.7 170.7 0 0 0 28.063 23.569l93.857-54.188 94.537 54.581a170.7 170.7 0 0 0 28.198-23.491zm.016 56.544-79.645 45.983a169 169 0 0 0 13.057 6.31l66.587-38.445 67.117 38.749c4.476-1.907 8.854-4 13.123-6.271zm0 28.491-51.209 29.565a169 169 0 0 0 11.582 3.257l39.627-22.88 39.99 23.09a169 169 0 0 0 11.657-3.213z";
 
-export function Rings({ health, inner = 0.3, label = true }: { health: number; inner?: number; label?: boolean }) {
+export function Rings({ health, label = true }: { health: number; inner?: number; label?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
 
@@ -18,44 +21,47 @@ export function Rings({ health, inner = 0.3, label = true }: { health: number; i
     const ctx = c?.getContext("2d");
     if (!el || !c || !ctx) return;
     let onScreen = true;
-    let size = 0;
 
     const draw = () => {
       if (!onScreen) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      size = el.clientWidth;
+      const size = el.clientWidth;
       c.width = Math.round(size * dpr);
       c.height = Math.round(size * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
-      ctx.fillStyle = INK;
-      const cx = size / 2, cy = size / 2;
-      const R = size * 0.47; // liquidation ring
-      const r0 = size * inner;
+
       const hp = Math.max(0.05, Math.min(1, health / 100));
-      const rings = 7;
-      for (let i = 0; i <= rings; i++) {
-        const f = i / rings; // 0 inner .. 1 liquidation
-        // as health drops, the open band compresses toward the liquidation ring
-        const rad = i === rings ? R : R - (R - r0) * (1 - f) * hp;
-        const crowd = 1 - hp; // 0 calm .. 1 critical
-        const gap = Math.max(2.6, (11 - 8 * f) * (1 - 0.55 * crowd)); // denser outward and as risk grows
-        const dot = i === rings ? 2.4 : 1.3 + 1.1 * f + 0.6 * crowd;
-        const count = Math.max(12, Math.floor((2 * Math.PI * rad) / gap));
-        for (let k = 0; k < count; k++) {
-          const a = (k / count) * Math.PI * 2 + (i % 2) * (Math.PI / count);
+      const risk = 1 - hp; // 0 calm .. 1 critical
+      const gap = 5.2 - 1.8 * risk; // dots pack tighter as risk grows
+      const pad = size * 0.03;
+      const s = size - pad * 2;
+
+      // rasterise the mark once at dot-grid resolution
+      const n = Math.ceil(s / gap);
+      const m = document.createElement("canvas");
+      m.width = n;
+      m.height = n;
+      const mc = m.getContext("2d")!;
+      mc.scale(n / 364, n / 364);
+      mc.fillStyle = "#000";
+      mc.fill(new Path2D(ELYSIUM), "evenodd");
+      const px = mc.getImageData(0, 0, n, n).data;
+
+      ctx.fillStyle = INK;
+      const cx = size / 2, cy = size / 2, R = s / 2;
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const a = px[(j * n + i) * 4 + 3] / 255;
+          if (a < 0.35) continue;
+          const x = pad + (i + 0.5) * gap + ((j % 2) * gap) / 2;
+          const y = pad + (j + 0.5) * gap;
+          const rr = Math.hypot(x - cx, y - cy) / R; // 1 at the liquidation circle
+          const ring = rr > 0.9 ? 1 : 0;
+          const r = (1.05 + 0.85 * risk + 0.45 * ring) * Math.min(1, a + 0.2);
           ctx.beginPath();
-          ctx.arc(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, dot / 2, 0, Math.PI * 2);
+          ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
-        }
-        if (i === rings) {
-          // a second, offset row makes the liquidation ring the densest band
-          for (let k = 0; k < count; k++) {
-            const a = (k / count) * Math.PI * 2 + Math.PI / count;
-            ctx.beginPath();
-            ctx.arc(cx + Math.cos(a) * (rad - 4), cy + Math.sin(a) * (rad - 4), 1.1, 0, Math.PI * 2);
-            ctx.fill();
-          }
         }
       }
     };
@@ -72,7 +78,7 @@ export function Rings({ health, inner = 0.3, label = true }: { health: number; i
       ro.disconnect();
       io.disconnect();
     };
-  }, [health, inner]);
+  }, [health]);
 
   return (
     <div ref={box} style={{ position: "absolute", inset: 0 }} aria-hidden="true">
