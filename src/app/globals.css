@@ -25,10 +25,8 @@ a:hover { text-decoration-thickness: 2px; }
 .dots-3 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='5'%3E%3Ccircle cx='2.5' cy='2.5' r='1' fill='%230b0e14'/%3E%3C/svg%3E"); }
 .dots-4 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='3.5' height='3.5'%3E%3Ccircle cx='1.75' cy='1.75' r='1.05' fill='%230b0e14'/%3E%3C/svg%3E"); }
 
-/* full-page dot engine sits behind the DOM; static dots when canvas is off */
-.dotfield { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; }
-html.dots-static body { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Ccircle cx='7' cy='7' r='0.8' fill='%230b0e14'/%3E%3C/svg%3E"); }
-html.dots-static [data-dotform]:hover, html.dots-static [data-dotform]:focus-within { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7'%3E%3Ccircle cx='3.5' cy='3.5' r='1.2' fill='%230b0e14'/%3E%3C/svg%3E"); }
+/* wave field: only inside the hero and closing bands */
+.wavefield { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block; }
 .layer { position: relative; z-index: 1; }
 
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
@@ -63,15 +61,27 @@ button:disabled { cursor: not-allowed; border-style: dashed; background: transpa
 .section { padding-block: 96px; }
 .rule-top { border-top: 1.5px solid var(--ink); }
 
-/* hero */
-.hero { padding-block: 24px 96px; text-align: center; }
-.hero .stage { position: relative; width: min(560px, 92vw); aspect-ratio: 1; margin: 0 auto 36px; }
+/* hero: full-bleed band, waves behind, copy left, mark right */
+.top-nav { position: absolute; left: 0; right: 0; top: 0; }
+.top-nav .brand, .top-nav a.link { background: var(--cream); padding: 4px 10px; border-radius: 999px; }
+.top-nav .pill.outline { background: var(--cream); }
+.hero-band { position: relative; overflow: hidden; border-bottom: 1.5px solid var(--ink); min-height: min(100svh, 920px); display: flex; align-items: center; }
+.hero { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .8fr); gap: 40px; align-items: center; padding-block: 120px 80px; width: 100%; }
+.hero-copy { padding: 8px 0; }
+.hero h1 { font-size: clamp(52px, 7.4vw, 108px); line-height: .92; margin: 0 0 22px; }
+.hero .lead { margin-bottom: 30px; }
+.hero-mark { justify-self: center; width: min(460px, 100%); aspect-ratio: 1; border-radius: 50%; background: var(--cream); border: 1.5px solid var(--ink); display: grid; place-items: center; }
+.hero-mark img { width: 84%; height: 84%; object-fit: contain; }
+@media (max-width: 860px) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding-block: 100px 56px; text-align: left; }
+  .hero-copy { margin-left: 0; padding: 22px 20px; }
+  .hero-mark { width: min(300px, 80vw); order: -1; }
+}
+.close-band { position: relative; overflow: hidden; border-top: 1.5px solid var(--ink); }
+.close-copy { position: relative; z-index: 1; text-align: center; padding-block: 140px; }
+.close-copy h2 { display: inline-block; padding: 10px 22px; }
 .stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hero .bust { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; object-fit: contain; }
 .liq-label { position: absolute; left: 50%; transform: translate(-50%, -50%); top: 2%; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; background: var(--cream); padding: 0 8px; }
-.hero h1 { max-width: 900px; margin-left: auto; margin-right: auto; }
-.hero .lead { margin-left: auto; margin-right: auto; }
-.hero .row-actions { justify-content: center; }
 
 /* cards built from dots */
 .card { border: 1.5px solid var(--ink); border-radius: var(--r); padding: 22px; background: var(--cream); }

@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { DotField } from "@/components/landing/DotField";
-import { Rings } from "@/components/landing/Rings";
+import { WaveField } from "@/components/landing/WaveField";
 import { Demo } from "@/components/landing/Demo";
 import { Ladder } from "@/components/landing/Ladder";
 
@@ -10,9 +9,8 @@ const DOCS = process.env.NEXT_PUBLIC_DOCS_URL ?? `${GITHUB}/blob/vexlon/README.m
 export default function Landing() {
   return (
     <>
-      <DotField />
       <a className="skip" href="#main">Skip to content</a>
-      <header className="nav layer">
+      <header className="nav layer top-nav">
         <div className="wrap">
           <Link href="/" className="brand" aria-label="Vexlon home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -26,17 +24,21 @@ export default function Landing() {
       </header>
 
       <main id="main" className="layer">
-        <section className="hero wrap">
-          <div className="stage">
-            <Rings health={100} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="bust" src="/logo.webp" alt="Vexlon mark: a laurelled classical bust" width={720} height={720} fetchPriority="high" />
-          </div>
-          <h1>Reduce risk<br />without closing.</h1>
-          <p className="lead">Vexlon trims and hedges your Hyperliquid perps before the bot gets there. Your funds never leave your account.</p>
-          <div className="row-actions">
-            <Link className="pill" href="/dashboard">Connect wallet</Link>
-            <a className="pill outline" href={DOCS}>Read the docs</a>
+        <section className="hero-band">
+          <WaveField />
+          <div className="wrap hero">
+            <div className="hero-copy" data-calm>
+              <h1>Reduce risk<br />without closing.</h1>
+              <p className="lead">Vexlon trims and hedges your Hyperliquid perps before the bot gets there. Your funds never leave your account.</p>
+              <div className="row-actions">
+                <Link className="pill" href="/dashboard">Connect wallet</Link>
+                <a className="pill outline" href={DOCS}>Read the docs</a>
+              </div>
+            </div>
+            <div className="hero-mark" data-calm>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo.webp" alt="Vexlon mark: a laurelled classical bust" width={720} height={720} fetchPriority="high" />
+            </div>
           </div>
         </section>
 
@@ -91,10 +93,13 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="section wrap" style={{ textAlign: "center" }} aria-labelledby="close-h">
-          <h2 id="close-h">Your rules, locked before the panic.</h2>
-          <div className="row-actions" style={{ justifyContent: "center" }}>
-            <Link className="pill" href="/dashboard">Open app</Link>
+        <section className="close-band" aria-labelledby="close-h">
+          <WaveField />
+          <div className="wrap close-copy">
+            <h2 id="close-h" data-calm>Your rules, locked before the panic.</h2>
+            <div className="row-actions" style={{ justifyContent: "center" }}>
+              <Link className="pill" href="/dashboard">Open app</Link>
+            </div>
           </div>
         </section>
       </main>
