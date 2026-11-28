@@ -43,7 +43,7 @@ export function Rings({ health, label = true }: { health: number; inner?: number
 
     // base layout, recomputed only when health or size changes
     const build = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(1.5, window.devicePixelRatio || 1);
       const base = Math.min(el.clientWidth, el.clientHeight || el.clientWidth); // always a true circle
       full = Math.round(base * BLEED);
       c.width = Math.round(full * dpr);

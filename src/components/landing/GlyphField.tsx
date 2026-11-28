@@ -30,6 +30,7 @@ export function GlyphField() {
 
     let w = 0, h = 0, dpr = 1, cell = CELL, cols = 0, rows = 0, raf = 0;
     let cur = new Float32Array(0);
+    let kind = new Uint8Array(0); // 0 x, 1 /, 2 \, 3 +, 4 #; fixed per cell
     let mx = -1e4, my = -1e4, sx = -1e4, sy = -1e4;
     let calm: { l: number; t: number; r: number; b: number }[] = [];
     let calmEls: Element[] = [];
@@ -51,6 +52,12 @@ export function GlyphField() {
       cols = Math.ceil(w / cell) + 1;
       rows = Math.ceil(h / cell) + 2;
       cur = new Float32Array(cols * rows);
+      kind = new Uint8Array(cols * rows);
+      for (let i = 0; i < cols * rows; i++) {
+        const hh = Math.sin(i * 12.9898 + 4.1) * 43758.5453;
+        const pk = hh - Math.floor(hh);
+        kind[i] = pk < 0.05 ? 1 : pk < 0.08 ? 2 : pk < 0.1 ? 3 : pk < 0.12 ? 4 : 0;
+      }
       calmEls = Array.from(document.querySelectorAll("[data-calm]"));
       band = Math.max(820, Math.round(h * 1.05));
       bandRows = Math.ceil(band / cell);
@@ -201,26 +208,22 @@ export function GlyphField() {
           const s = 0.9 + e * cell * 0.3;
           const p = paths[Math.min(BUCKETS - 1, Math.floor(e * BUCKETS))];
           // about one in eight cells wear a /, \, + or # instead of an x; the picks stay fixed (no flicker)
-          const pr = row0 + ri;
-          const h0 = Math.sin(ci * 12.9898 + pr * 78.233) * 43758.5453;
-          const seed = h0 - Math.floor(h0);
-          const h1 = Math.sin((ci * 7.13 + pr * 3.71) + seed * 9) * 24634.6345;
-          const pick = h1 - Math.floor(h1);
-          if (pick < 0.05) {
+          const k = kind[idx];
+          if (k === 1) {
             // "/"
             p.moveTo(x - s * 0.8, y + s);
             p.lineTo(x + s * 0.8, y - s);
-          } else if (pick < 0.08) {
+          } else if (k === 2) {
             // "\\"
             p.moveTo(x - s * 0.8, y - s);
             p.lineTo(x + s * 0.8, y + s);
-          } else if (pick < 0.10) {
+          } else if (k === 3) {
             // "+"
             p.moveTo(x - s, y);
             p.lineTo(x + s, y);
             p.moveTo(x, y - s);
             p.lineTo(x, y + s);
-          } else if (pick < 0.12) {
+          } else if (k === 4) {
             // "#"
             const q = s * 0.5;
             p.moveTo(x - q, y - s);
