@@ -18,7 +18,21 @@ Vexlon does not remove liquidation risk and promises no outcome. It is a tool. *
 | Read precompiles (position, markPx, perpAssetInfo, accountMarginSummary) | live |
 | CoreWriter `0x3333...3333` | live |
 
-**Verdict: ready.** Nothing is deployed to mainnet yet. The deploy writes addresses to `contracts/deployments/hyperevm-mainnet-999.json`; copy them here afterwards.
+**Deployed** on HyperEVM mainnet (999), start block 52641896. Admin: 2-of-3 Safe `0x8A93f8b671F3d29A97D3d7811278b47960860DFe` behind the 48h timelock `0x7F9F78A40b1EaF762d9f7370f08d3Cf355214aC8`.
+
+| Contract | Address |
+| --- | --- |
+| Slicer | `0xcE49C44D753F34a4CF8646b67Be11432c44AE773` |
+| Rules | `0x5523A64DEAF5F2c3443E6f7Dc15423172e55008C` |
+| Permission | `0x7a0E95d5070d01244E5Bb8e1eca68318b5347477` |
+| HealthSource | `0x94C147ce478FF28bC3547C727E18E3Fa766Eb851` |
+| OrderSink | `0x350C066bA6571C2c0d2f827D0E8d07aca9C92Ff3` |
+| VaultFactory | `0xA1F8AD3de4F0483592efE98e3187bC52b734dd46` |
+| FeeEscrow | `0x485D792F6949f698D046007eb8A8Cb8C4635EFbA` |
+| RiskScore | `0x3B066bd06eBbfCcA4984cDdb424b3A0Eeef46676` |
+| MarketRegistry | `0x85b8e3de4D4abb88ee7d80a21Dca4921ea6150C1` |
+
+Full list: `contracts/deployments/hyperevm-mainnet-999.json`.
 
 ## Status
 
@@ -29,7 +43,7 @@ Vexlon does not remove liquidation risk and promises no outcome. It is a tool. *
 | Invariants | 11, each 2,000 runs x depth 25, with a reachability test proving hedges and unhedges are exercised |
 | Fork tests | HyperEVM testnet (998): full flow and every hedge scenario. HyperEVM mainnet (999): USDC check, preflight, deploy refusal, full deploy path with Safe, timelock and a vault order through the live CoreWriter |
 | UI | Landing plus app, typecheck, vitest, copy check and build green. Lighthouse mobile: performance 89, accessibility 100 |
-| Mainnet | Ready to deploy; not audited |
+| Mainnet | Deployed on HyperEVM mainnet (999); not audited |
 
 More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUILD_LOG.md).
 

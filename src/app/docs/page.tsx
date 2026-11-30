@@ -174,7 +174,7 @@ export default function Docs() {
 
           <section id="status" data-reveal>
             <h2>Mainnet status</h2>
-            <p>Vexlon is not deployed on HyperEVM mainnet yet. Every dependency it needs is live there: USDC, Safe, the HyperCore read precompiles and CoreWriter. The contracts have not been audited.</p>
+            <p>Vexlon is deployed on HyperEVM mainnet (chain 999). The Slicer is at <code>0xcE49C44D753F34a4CF8646b67Be11432c44AE773</code> and the VaultFactory at <code>0xA1F8AD3de4F0483592efE98e3187bC52b734dd46</code>; admin is a 2-of-3 Safe behind a 48 hour timelock. The contracts have not been audited.</p>
           </section>
 
           <section id="integrate" data-reveal>
