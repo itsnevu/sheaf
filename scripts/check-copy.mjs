@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const roots = ["src", "contracts/src", "contracts/test", "contracts/script", "scripts", "README.md", "AUDIT_SCOPE.md", "GRANT.md", "BUILD_LOG.md", "MAINNET_STATUS.md"].filter((p) => { try { statSync(p); return true; } catch { return false; } });
+const roots = ["src", "contracts/src", "contracts/test", "contracts/script", "scripts", "README.md", "AUDIT_SCOPE.md", "GRANT.md", "BUILD_LOG.md", "MAINNET_STATUS.md", "WHITEPAPER.md"].filter((p) => { try { statSync(p); return true; } catch { return false; } });
 const banned = [
   /nggak bisa likuidasi/i, /tidak bisa dilikuidasi/i, /untung dijamin/i, /\bgratis\b/i,
   /cuma bisa di elysium/i, /can(no|'?)t be liquidated/i, /no liquidation risk/i, /never (get )?liquidated/i, /guaranteed profit/i, /profit guaranteed/i, /\bfree\b(?! margin)/i, /only on elysium/i, /1000x/i, /\bexchange\b/i, /\bvenue\b/i, /\bdex\b/i,
