@@ -108,7 +108,7 @@ contract OrderSinkTest is Base {
     }
 
     function test_realBackendOnlyRouter() public {
-        OrderSinkReal real = new OrderSinkReal(address(0x80a), address(0x806));
+        OrderSinkReal real = new OrderSinkReal(address(0x80a), address(0x806), address(0x800));
         vm.expectRevert(OrderSinkReal.NotRouter.selector);
         real.submit(Order(user, BTC, false, 1, 1, true));
         VaultFactory f = new VaultFactory(address(sink), address(0x3333));

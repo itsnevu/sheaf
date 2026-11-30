@@ -138,7 +138,7 @@ contract VaultTest is Test {
         MarkPc(MARK).set(0, 600000);
 
         HealthSourceReal hs = new HealthSourceReal(POS, MARK, INFO, MARGIN);
-        OrderSinkReal os = new OrderSinkReal(INFO, MARK);
+        OrderSinkReal os = new OrderSinkReal(INFO, MARK, POS);
         Suite memory s = VexlonDeploy.deploy(address(this), IERC20(address(new MockUSDC())), address(hs), address(os));
         VaultFactory f = new VaultFactory(address(s.sink), address(cw));
         os.bind(address(s.sink), f);
@@ -160,8 +160,8 @@ contract VaultTest is Test {
             abi.decode(body, (uint32, bool, uint64, uint64, bool, uint8, uint128));
         assertEq(asset, 0);
         assertFalse(isBuy, "closing a long sells");
-        // a full flatten sends an open-ended size; reduce-only caps it at the position
-        assertEq(sz, os.roundSize(type(uint64).max, 5), "open-ended size, rounded to the lot");
+        // the Slicer's open-ended full-flatten size is capped at the real position
+        assertEq(sz, 1e8, "exactly the 1 BTC open");
         assertTrue(ro, "reduce-only");
     }
 }

@@ -53,6 +53,7 @@ contract DeployMainnet is Script {
         address perpInfoPc;
         address marginPc;
         address coreWriter;
+        address existingSafe; // SAFE_ADDRESS: reuse this Safe instead of creating one
     }
 
     struct Out {
@@ -80,6 +81,7 @@ contract DeployMainnet is Script {
         c.perpInfoPc = vm.parseJsonAddress(json, ".readPrecompile.perpAssetInfo");
         c.marginPc = vm.parseJsonAddress(json, ".readPrecompile.accountMarginSummary");
         c.coreWriter = vm.parseJsonAddress(json, ".coreWriter");
+        c.existingSafe = vm.envOr("SAFE_ADDRESS", address(0));
     }
 
     /// Checks everything that has bytecode. The HyperCore read precompiles are native to
@@ -113,10 +115,21 @@ contract DeployMainnet is Script {
         bytes memory init = abi.encodeCall(
             ISafe.setup, (owners, 2, address(0), bytes(""), c.safeFallback, address(0), 0, address(0))
         );
-        o.safe = ISafeProxyFactory(c.safeFactory).createProxyWithNonce(c.safeSingleton, init, uint256(keccak256("vexlon")));
+        if (c.existingSafe != address(0)) {
+            // a redeploy keeps the same admin: the Safe must have exactly these owners, 2-of-3
+            o.safe = c.existingSafe;
+            _live("existing Safe", o.safe);
+            address[] memory cur = ISafe(o.safe).getOwners();
+            if (ISafe(o.safe).getThreshold() != 2 || cur.length != 3) revert BadOwners();
+            for (uint256 i; i < 3; ++i) {
+                if (cur[i] != owners[0] && cur[i] != owners[1] && cur[i] != owners[2]) revert BadOwners();
+            }
+        } else {
+            o.safe = ISafeProxyFactory(c.safeFactory).createProxyWithNonce(c.safeSingleton, init, uint256(keccak256("vexlon")));
+        }
         o.timelock = new VexlonTimelock(o.safe);
         o.healthBackend = new HealthSourceReal(c.positionPc, c.markPxPc, c.perpInfoPc, c.marginPc);
-        o.orderBackend = new OrderSinkReal(c.perpInfoPc, c.markPxPc);
+        o.orderBackend = new OrderSinkReal(c.perpInfoPc, c.markPxPc, c.positionPc);
         o.suite = VexlonDeploy.deploy(address(o.timelock), IERC20(c.usdc), address(o.healthBackend), address(o.orderBackend));
         o.vaults = new VaultFactory(address(o.suite.sink), c.coreWriter);
         o.orderBackend.bind(address(o.suite.sink), o.vaults);

@@ -90,6 +90,7 @@ contract HyperEVMMainnetForkTest is Test {
         vm.prank(alice);
         address v = o.vaults.create();
         assertEq(v, o.vaults.predict(alice));
+        PositionPc(cfg.positionPc).set(v, 0, 100000, 60_000e6, 0, 10, false); // 1 BTC long to reduce
         vm.prank(address(o.suite.sink));
         vm.expectEmit(true, false, false, false, v);
         emit OrderPlaced(0, false, 0, 0, true, 0);

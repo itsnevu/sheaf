@@ -23,7 +23,11 @@ ok() { echo "  ok  $*"; }
 set -a; source .env.deploy.local; set +a
 [ -n "${DEPLOY_PRIVATE_KEY:-}" ] || die "DEPLOY_PRIVATE_KEY is empty in contracts/.env.deploy.local"
 [ -n "${SAFE_OWNERS:-}" ] || die "SAFE_OWNERS is empty in contracts/.env.deploy.local"
-[ -f "$OUT" ] && die "$OUT already exists: Vexlon is already deployed. Move it away only if you mean to deploy again."
+if [ -f "$OUT" ]; then
+  [ "${REDEPLOY:-}" = 1 ] || die "$OUT already exists: Vexlon is already deployed. Run with REDEPLOY=1 to deploy a fresh suite under the same Safe."
+  export SAFE_ADDRESS=$(node -e "console.log(require('./$OUT').Safe)")
+  echo "  --  redeploy: the new suite reuses Safe $SAFE_ADDRESS; the old addresses are archived"
+fi
 
 echo "== checks"
 [ "$(cast chain-id --rpc-url $RPC)" = "999" ] || die "RPC is not HyperEVM mainnet (999)"
@@ -58,7 +62,7 @@ ok "probe READY (USDC, Safe, read precompiles, CoreWriter)"
 
 echo "== simulation"
 forge build >/dev/null
-SIM=$(SAFE_OWNERS="$SAFE_OWNERS" forge script script/DeployMainnet.s.sol --rpc-url $RPC --sender "$DEPLOYER" 2>&1) \
+SIM=$(SAFE_OWNERS="$SAFE_OWNERS" SAFE_ADDRESS="${SAFE_ADDRESS:-}" forge script script/DeployMainnet.s.sol --rpc-url $RPC --sender "$DEPLOYER" 2>&1) \
   || { echo "$SIM" | tail -20; die "simulation failed"; }
 echo "$SIM" | grep -E "Estimated total gas|Estimated amount" | sed 's/^/  /'
 ok "the whole deploy simulates cleanly against live mainnet state"
@@ -72,13 +76,18 @@ echo "behind a 48h timelock. Contracts are immutable. Not independently audited.
 read -r -p "Type DEPLOY to continue: " ANSWER
 [ "$ANSWER" = "DEPLOY" ] || die "cancelled"
 
+if [ -f "$OUT" ]; then
+  mkdir -p deployments/archive
+  mv "$OUT" "deployments/archive/hyperevm-mainnet-999-$(date -u +%Y%m%d%H%M%S).json"
+fi
+
 echo "== big blocks on"
 (cd "$ROOT" && node scripts/big-blocks.mjs on)
 trap '(cd "$ROOT" && node scripts/big-blocks.mjs off) || echo "WARN: switch big blocks off by hand: node scripts/big-blocks.mjs off"' EXIT
 sleep 5
 
 echo "== broadcast (about one transaction per minute, ~25 minutes)"
-SAFE_OWNERS="$SAFE_OWNERS" forge script script/DeployMainnet.s.sol --rpc-url $RPC \
+SAFE_OWNERS="$SAFE_OWNERS" SAFE_ADDRESS="${SAFE_ADDRESS:-}" forge script script/DeployMainnet.s.sol --rpc-url $RPC \
   --private-key "$DEPLOY_PRIVATE_KEY" --broadcast --slow --with-gas-price 1gwei --priority-gas-price 0.1gwei
 [ -f "$OUT" ] || die "broadcast finished without writing $OUT; check broadcast/DeployMainnet.s.sol/999/run-latest.json"
 

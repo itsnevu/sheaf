@@ -88,7 +88,7 @@ contract RealBackendsTest is Test {
     /// Backend bound to this test as its router, with a vault for `user`.
     function _orders() internal returns (CoreWriterRecorder cw, OrderSinkReal os, address v) {
         cw = new CoreWriterRecorder();
-        os = new OrderSinkReal(INFO, MARK);
+        os = new OrderSinkReal(INFO, MARK, POS);
         RouterStub r = new RouterStub(address(os));
         VaultFactory f = new VaultFactory(address(r), address(cw));
         os.bind(address(this), f);
@@ -98,6 +98,7 @@ contract RealBackendsTest is Test {
 
     function test_orderEncodingAndRounding() public {
         (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
+        PositionPc(POS).set(v, 0, 100000, 60_000e6, 0, 10, false); // 1 BTC long to reduce
         // sell 0.123456789 BTC, limit 59,412.3456 -> lot 0.00001, 5 sig figs, round up for sells
         os.submit(Order(v, 0, false, 5_941_234_560_000, 12_345_678, true));
         assertEq(cw.lastAccount(), v, "acts on the user's own vault account");
@@ -120,7 +121,7 @@ contract RealBackendsTest is Test {
     }
 
     function test_roundingHelpers() public {
-        OrderSinkReal os = new OrderSinkReal(address(2), address(3));
+        OrderSinkReal os = new OrderSinkReal(address(2), address(3), address(4));
         assertEq(os.roundPrice(5_941_234_560_000, 5, true), 5_941_200_000_000, "buys round down");
         assertEq(os.roundPrice(5_941_234_560_000, 5, false), 5_941_300_000_000, "sells round up");
         assertEq(os.roundSize(99, 5), 0);
@@ -132,8 +133,10 @@ contract RealBackendsTest is Test {
     function test_openEndedExitUsesMarkBand() public {
         (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
         MarkPc(MARK).set(0, 600270); // 60,027.0
+        PositionPc(POS).set(v, 0, 100000, 60_000e6, 0, 10, false); // 1 BTC long
         os.submit(Order(v, 0, false, 1, 1e8, true)); // sell, open-ended
         assertEq(_px(cw.lastAction()), 57_026_000_000_00, "60,027.0 * 0.95 = 57,025.65 -> 57,026 (5 sig figs, sells round up)");
+        PositionPc(POS).set(v, 0, -100000, 60_000e6, 0, 10, false); // now 1 BTC short
         os.submit(Order(v, 0, true, type(uint64).max, 1e8, true)); // buy, open-ended
         assertEq(_px(cw.lastAction()), 63_028_000_000_00, "60,027.0 * 1.05 = 63,028.35 -> 63,028 (buys round down)");
     }
@@ -142,6 +145,35 @@ contract RealBackendsTest is Test {
         bytes memory body = new bytes(a.length - 4);
         for (uint256 i; i < body.length; ++i) body[i] = a[i + 4];
         (,, px,,,,) = abi.decode(body, (uint32, bool, uint64, uint64, bool, uint8, uint128));
+    }
+
+    /// HyperCore drops a reduce-only order larger than anything it could reduce (the Slicer
+    /// sends uint64 max for a full flatten), so the size is capped at the real position.
+    function test_reduceOnlyCappedAtPosition() public {
+        (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
+        PositionPc(POS).set(v, 0, 17000, 10_000e6, 0, 10, false); // 0.17 BTC long
+        os.submit(Order(v, 0, false, 5_700_000_000_000, type(uint64).max, true));
+        assertEq(_sz(cw.lastAction()), 17_000_000, "exactly the 0.17 open, not uint64 max");
+    }
+
+    function test_reduceOnlyWithNothingToReduceSendsNothing() public {
+        (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
+        os.submit(Order(v, 0, false, 5_700_000_000_000, type(uint64).max, true)); // flat
+        PositionPc(POS).set(v, 0, -17000, 10_000e6, 0, 10, false); // short: a sell cannot reduce it
+        os.submit(Order(v, 0, false, 5_700_000_000_000, 1e8, true));
+        assertEq(cw.calls(), 0);
+    }
+
+    function test_hedgeOpeningOrderNotCapped() public {
+        (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
+        os.submit(Order(v, 0, false, 5_700_000_000_000, 5e7, false)); // opens: not reduce-only
+        assertEq(_sz(cw.lastAction()), 5e7);
+    }
+
+    function _sz(bytes memory a) internal pure returns (uint64 sz) {
+        bytes memory body = new bytes(a.length - 4);
+        for (uint256 i; i < body.length; ++i) body[i] = a[i + 4];
+        (,,, sz,,,) = abi.decode(body, (uint32, bool, uint64, uint64, bool, uint8, uint128));
     }
 
     function test_dustOrderSkipped() public {
