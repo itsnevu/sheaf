@@ -32,13 +32,27 @@ const ARMED = parseAbiItem("event Armed(address indexed user, uint32 indexed ass
 const seen = new Map();
 let cursor = BigInt(process.env.FROM_BLOCK ?? dep.startBlock ?? 0);
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The public RPC rate-limits bursts, so chunks are spaced and a limited call is retried with
+// backoff. The cursor only moves past a chunk once it was read, so nothing is skipped.
 async function scan() {
   const head = await pub.getBlockNumber();
   while (cursor <= head) {
     const to = cursor + chunk - 1n > head ? head : cursor + chunk - 1n;
-    const logs = await pub.getLogs({ address: dep.Rules, event: ARMED, fromBlock: cursor, toBlock: to });
+    let logs;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        logs = await pub.getLogs({ address: dep.Rules, event: ARMED, fromBlock: cursor, toBlock: to });
+        break;
+      } catch (e) {
+        if (attempt >= 5) throw e;
+        await sleep(2000 * 2 ** attempt);
+      }
+    }
     for (const l of logs) seen.set(`${l.args.user}-${l.args.asset}`, [l.args.user, l.args.asset]);
     cursor = to + 1n;
+    await sleep(250);
   }
 }
 
