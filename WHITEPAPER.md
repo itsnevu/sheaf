@@ -37,7 +37,7 @@ distance = |mark - liquidationPrice| / mark
 
 Distance, not profit and loss, decides liquidation, so it is the only input to the ladder.
 
-The liquidation price is computed on-chain from HyperCore's read precompiles (position, mark price, asset info, account margin summary). In cross margin, the maintenance requirement of the account's other positions is approximated with this asset's rate plus a 10% buffer, so the estimate errs early. Automated actions refuse data older than 3 seconds.
+The liquidation price is computed on-chain from HyperCore's read precompiles (position, mark price, asset info, account margin summary). Maintenance is taken at the market's base margin tier plus a 10% buffer on every leg; in cross margin the account's other positions are approximated with this asset's rate. HyperCore's higher margin tiers for very large positions are not modelled. On mainnet every read is live HyperCore state from the current block; the permanent read address also refuses any backend data older than 3 seconds.
 
 **Risk score.** Each position scores 0% at 30% or more distance, rising linearly to 100% at the liquidation price. The portfolio score is the notional-weighted average over open positions. Positions are ranked weakest first (highest risk, then largest notional); a portfolio trim acts on the top of that list under that position's own rule.
 
@@ -54,7 +54,7 @@ Four rungs, lightest first. The user chooses thresholds; the order must hold (wa
 
 **Hysteresis.** A rung fires when `distance <= threshold` and stays active until `distance >= threshold + band`. The band is mandatory (0.25% to 20%), so a position hovering at the line does not flip on and off.
 
-**Pacing.** One slice per call; at least 10 seconds between slices (up to one day); at most 96 warn, trim and hedge steps per UTC day; trims bounded by the rule's total notional cap. Flatten and unhedge are exempt from the daily limit so the exit is never blocked. A started automated flatten runs to zero even if distance improves; a manual flatten ends it.
+**Pacing.** One slice per call; at least 10 seconds between slices (up to one day); at most 96 trim and hedge steps per UTC day (alerts pace on their own clock and never take a slot from another rung); trims bounded by the rule's total notional cap. Flatten and unhedge are exempt from the daily limit so the exit is never blocked. A started automated flatten runs to zero even if distance improves; a manual flatten ends it.
 
 ### Rule bounds
 
@@ -89,7 +89,7 @@ Every hedge installs its exit in the same step. The hedge leg is closed when:
 - the main leg is closed, or
 - the rule's deadline passes (1 hour to 7 days).
 
-An unhedge never closes more than the hedge-side position that is open. The user can close the hedge at any time, in any state.
+An unhedge never closes more than the hedge-side position that is open, hedge slices that never filled are dropped from the tracked leg, and a keeper unhedge that sends no order charges no fee. While a hedge leg is open on a market, automated actions refuse that market as a main position. The user can close the hedge at any time, in any state.
 
 ## 7. Architecture
 
@@ -112,7 +112,7 @@ An unhedge never closes more than the hedge-side position that is open. The user
 | `Slicer` | The slice primitive: one paced slice per call. The only caller of `OrderSink` |
 | `Rules` | Rule validation and hash, arm and disarm, rigidity, cooldown |
 | `Permission` | Keeper scopes per user, expiry, instant revoke |
-| `HealthSource` | Permanent read address; refuses data older than 3 seconds |
+| `HealthSource` | Permanent read address; Refuses data older than 3 seconds; on mainnet every read is live from the current block |
 | `OrderSink` | Permanent order address; only the `Slicer` may call it |
 | `HealthSourceReal` | Reads HyperCore state and computes the liquidation price |
 | `OrderSinkReal` | Accepts only factory vaults; rounds size and price; calls the vault |
@@ -165,7 +165,7 @@ There is no token, no governance, no pool and no developer capital in Vexlon.
 ## 11. Security
 
 - **Invariants.** 11 invariants, each run 2,000 times at depth 25, with a reachability test proving hedges and unhedges are exercised. They include: only the `Slicer` reaches `OrderSink`; every order is reduce-only except the hedge-opening slice; every active hedge has its exit installed; the user's own flatten never reverts.
-- **Tests.** 112 unit, scenario and fork tests, including fork tests against HyperEVM mainnet through the live CoreWriter.
+- **Tests.** 116 unit, scenario and fork tests, including fork tests against HyperEVM mainnet through the live CoreWriter.
 - **Separation.** Mocks are test fixtures only and are never on the mainnet path.
 - **Audit.** Not audited yet. Scope is in [AUDIT_SCOPE.md](AUDIT_SCOPE.md).
 
@@ -175,7 +175,7 @@ There is no token, no governance, no pool and no developer capital in Vexlon.
 - **Liquidation is still possible.** If price gaps through thresholds faster than slices can run, Hyperliquid's liquidation engine can act first.
 - **Hedging needs free margin.** Without it the hedge is blocked.
 - **Keepers can be late or absent,** and fills can land anywhere within the slippage bound.
-- **The liquidation price is computed,** and in cross margin it is an approximation that errs early.
+- **The liquidation price is computed.** It carries a 10% buffer, but HyperCore's higher margin tiers for very large positions are not modelled, so for those the estimate can land after the real liquidation price.
 - **Block space.** HyperEVM small blocks are about 1 second and 2M gas; pacing is a risk choice, not a throughput guarantee.
 
 ## 13. Scope

@@ -47,8 +47,8 @@ contract RealBackendsTest is Test {
         assertEq(p.accountValue, 10_000e6);
         assertEq(p.marginUsed, 6_000e6);
         assertEq(p.updatedAt, block.timestamp);
-        // liq = (0 - 10000 + 60000) / (1 * (1 - 0.0125)) = 50,632.91
-        assertEq(p.liqPx, uint256(50_000e6) * 1e14 / (1e8 * 9875));
+        // mmr 1.25% plus a 10% buffer = 1.37%: liq = (0 - 10000 + 60000) / (1 * (1 - 0.0137))
+        assertEq(p.liqPx, uint256(50_000e6) * 1e14 / (1e8 * 9863));
     }
 
     function test_crossOtherLegsBufferErrsEarly() public {
@@ -66,7 +66,7 @@ contract RealBackendsTest is Test {
         MarginPc(MARGIN).set(user, 3_000e6, 3_000e6, 30_000e6, 33_000e6);
         PositionData memory p = hs.position(user, 0);
         assertEq(p.szi, -5e7);
-        assertEq(p.liqPx, uint256(33_000e6) * 1e14 / (5e7 * 10125));
+        assertEq(p.liqPx, uint256(33_000e6) * 1e14 / (5e7 * 10137));
         assertGt(p.liqPx, p.markPx);
     }
 

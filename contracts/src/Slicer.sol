@@ -59,6 +59,11 @@ contract Slicer {
 
     mapping(address => mapping(uint32 => Track)) internal _t;
     mapping(address => Stats) internal _stats;
+    /// Alerts pace on their own clock so they never take a trim, hedge or flatten slot.
+    mapping(address => mapping(uint32 => uint64)) public lastAlertAt;
+    /// Number of open hedge legs a user holds on a market. Automated actions never act on a
+    /// market that carries a hedge leg as if it were a main position.
+    mapping(address => mapping(uint32 => uint8)) public hedgeLegsOn;
     uint256 private _lock = 1;
 
     event ActionExecuted(
@@ -144,6 +149,7 @@ contract Slicer {
             uint32 a = ps[i].asset;
             if (!rules.isArmed(user, a) || rules.ruleOf(user, a).actions & Act.TRIM == 0) continue;
             if (!markets.isEnabled(a)) continue;
+            if (hedgeLegsOn[user][a] != 0) continue;
             return (_act(user, a, Act.TRIM), a);
         }
         revert NothingEligible();
@@ -156,6 +162,7 @@ contract Slicer {
         if (r.actions & action == 0) revert ActionOff();
         if (action != Act.FLATTEN && !markets.isEnabled(asset)) revert MarketDisabled();
 
+        if (hedgeLegsOn[user][asset] != 0) revert HedgeAssetInUse();
         PositionData memory p = health.readFresh(user, asset); // stale data: refuse
         if (p.szi == 0) revert NoPosition();
 
@@ -169,7 +176,13 @@ contract Slicer {
             emit NotTriggered(user, asset, action, d);
             return false;
         }
-        _pace(t, r.delay, r.dailySteps, action != Act.FLATTEN);
+        if (action == Act.ALERT) {
+            uint64 nextAlert = lastAlertAt[user][asset] + r.delay;
+            if (lastAlertAt[user][asset] != 0 && block.timestamp < nextAlert) revert TooSoon(nextAlert);
+            lastAlertAt[user][asset] = uint64(block.timestamp);
+        } else {
+            _pace(t, r.delay, r.dailySteps, action != Act.FLATTEN);
+        }
         if (msg.sender != user) fees.charge(user, msg.sender); // empty balance: whole action reverts
 
         if (action == Act.ALERT) {
@@ -233,6 +246,12 @@ contract Slicer {
         // The hedge market must hold nothing but this hedge. An own position there would be
         // cut by the hedge's opposite order, or later by its reduce-only unhedge.
         if (hp.szi != 0 && (t.hedgeSzi == 0 || (hp.szi > 0) != isBuy)) revert HedgeAssetInUse();
+        if (t.hedgeSzi != 0) {
+            // an IOC hedge slice that did not fill must not use up the hedge cap
+            uint256 real = _abs(hp.szi);
+            if (real < _abs(t.hedgeSzi)) t.hedgeSzi = isBuy ? int128(int256(real)) : -int128(int256(real));
+            if (t.hedgeSzi == 0) _clearHedge(user, asset, t);
+        }
         uint256 mainN = risk.notionalOf(p.szi, p.markPx);
         uint256 capN = mainN * r.hedgeRatioBps / 10000; // <= 70% by rule validation
         uint256 curN = risk.notionalOf(int256(t.hedgeSzi), hp.markPx);
@@ -254,6 +273,7 @@ contract Slicer {
             t.unhedgeDeadline = uint64(block.timestamp + r.unhedgeAfter);
             t.unhedgeRecoverBps = r.hedgeBps + r.bandBps;
             t.hedgeRatioBps = r.hedgeRatioBps;
+            hedgeLegsOn[user][r.hedgeAsset] += 1;
             emit HedgeOpened(user, asset, r.hedgeAsset, t.unhedgeDeadline, t.unhedgeRecoverBps);
         }
         t.hedgeSzi += isBuy ? int128(int256(hsz)) : -int128(int256(hsz));
@@ -280,7 +300,6 @@ contract Slicer {
             if (!perms.isAllowed(user, msg.sender, Act.UNHEDGE)) revert NotPermitted();
             if (!_unhedgeDue(user, asset, t)) revert UnhedgeNotDue();
             _pace(t, r.delay == 0 ? 60 : r.delay, 0, false);
-            fees.charge(user, msg.sender);
         }
         uint256 absH = _abs(t.hedgeSzi);
         uint256 sz = self ? absH : uint256(t.hedgePeak) * (r.stepBps == 0 ? 5000 : r.stepBps) / 10000;
@@ -289,27 +308,39 @@ contract Slicer {
         uint32 hAsset = t.hedgeAsset;
         uint256 limitPx = isBuy ? type(uint64).max : 1;
         uint256 sendSz = sz;
+        uint256 realOpen = absH;
         try health.position(user, hAsset) returns (PositionData memory hp) {
             if (hp.markPx != 0) limitPx = _limit(isBuy, hp.markPx, r.maxSlippageBps == 0 ? 100 : r.maxSlippageBps);
             // close no more than the hedge-side position that is really there: a hedge slice
             // that never filled must not cut anything else on that market
             uint256 open = hp.szi != 0 && (hp.szi > 0) == !isBuy ? _abs(hp.szi) : 0;
             if (sendSz > open) sendSz = open;
+            if (open < realOpen) realOpen = open;
         } catch {}
-        t.hedgeSzi += isBuy ? int128(int256(sz)) : -int128(int256(sz));
-        if (t.hedgeSzi == 0) {
-            t.hedgePeak = 0;
-            t.hedgeAsset = 0;
-            t.hedgeOpenedAt = 0;
-            t.unhedgeDeadline = 0;
-            t.unhedgeRecoverBps = 0;
-            t.hedgeRatioBps = 0;
-            emit HedgeClosed(user, asset);
+        // slices that never filled are dropped from the tracked leg along with this one
+        if (realOpen < absH) {
+            uint256 drop = absH - realOpen + sendSz;
+            sz = drop > absH ? absH : drop;
         }
+        if (!self && sendSz != 0) fees.charge(user, msg.sender); // no order, no fee
+        t.hedgeSzi += isBuy ? int128(int256(sz)) : -int128(int256(sz));
+        if (t.hedgeSzi == 0) _clearHedge(user, asset, t);
         if (sendSz != 0) _send(user, hAsset, isBuy, sendSz, limitPx, true);
         _stats[user].unhedges += 1;
         _emit(user, asset, Act.UNHEDGE, sz, limitPx, 0, 0);
         return true;
+    }
+
+    function _clearHedge(address user, uint32 asset, Track storage t) internal {
+        if (hedgeLegsOn[user][t.hedgeAsset] != 0) hedgeLegsOn[user][t.hedgeAsset] -= 1;
+        t.hedgeSzi = 0;
+        t.hedgePeak = 0;
+        t.hedgeAsset = 0;
+        t.hedgeOpenedAt = 0;
+        t.unhedgeDeadline = 0;
+        t.unhedgeRecoverBps = 0;
+        t.hedgeRatioBps = 0;
+        emit HedgeClosed(user, asset);
     }
 
     function _unhedgeDue(address user, uint32 asset, Track storage t) internal view returns (bool) {

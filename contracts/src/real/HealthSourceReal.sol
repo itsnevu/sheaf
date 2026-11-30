@@ -17,8 +17,10 @@ import {IHealthSource, PositionData} from "../interfaces/IVexlon.sol";
 ///   2. A read returns HyperCore state as of the current EVM block, so a successful read is
 ///      stamped with block.timestamp.
 ///   3. Liquidation price is computed, not read. Maintenance margin is 1 / (2 * maxLeverage)
-///      of notional. In cross margin the other legs' maintenance is approximated with this
-///      asset's rate, plus a 10% buffer, so the estimate errs toward an earlier trigger.
+///      of notional at the base tier, plus a 10% buffer on every leg. In cross margin the other
+///      legs' maintenance is approximated with this asset's rate. HyperCore's higher margin
+///      tiers for very large positions are not modelled, so above the first tier the estimate
+///      can land after the real liquidation price.
 contract HealthSourceReal is IHealthSource {
     address public immutable positionPc;
     address public immutable markPxPc;
@@ -83,13 +85,14 @@ contract HealthSourceReal is IHealthSource {
         p.updatedAt = uint64(block.timestamp);
         if (absSz == 0 || info.maxLeverage == 0) return p;
 
-        uint256 mmrBps = 10000 / (2 * uint256(info.maxLeverage));
+        // 10% buffer on this leg too, so the computed liquidation price lands before the real one
+        uint256 mmrBps = 10000 * 11 / (20 * uint256(info.maxLeverage));
         uint256 ntl = absSz * p.markPx / 1e10;
         if (lp.isIsolated) {
             p.liqPx = liqIsolated(p.szi, p.markPx, int256(lp.isolatedRawUsd), mmrBps);
         } else {
             uint256 others = ms.ntlPos > ntl ? ms.ntlPos - ntl : 0;
-            uint256 mmOthers = others * mmrBps * 11 / 10 / 10000;
+            uint256 mmOthers = others * mmrBps / 10000;
             p.liqPx = liqCross(p.szi, p.markPx, int256(p.accountValue), mmOthers, mmrBps);
         }
     }

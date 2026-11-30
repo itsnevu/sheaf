@@ -82,7 +82,7 @@ export default function Docs() {
               </tbody>
             </table>
             <p><b>Tolerance band.</b> A rung fires when distance is at or below its threshold and stays active until distance rises above threshold plus band. The band is mandatory (0.25% to 20%) so a position hovering at the line does not flip on and off.</p>
-            <p><b>Pacing.</b> Each call executes at most one slice. Slices are at least 10 seconds apart (your delay, up to a day), at most 96 per UTC day for warn, trim and hedge, and trims never exceed the rule&apos;s total notional cap. Flatten and unhedge are exempt from the daily limit so the exit is never blocked.</p>
+            <p><b>Pacing.</b> Each call executes at most one slice. Slices are at least 10 seconds apart (your delay, up to a day), at most 96 per UTC day for trim and hedge (alerts pace on their own clock and never delay another rung), and trims never exceed the rule&apos;s total notional cap. Flatten and unhedge are exempt from the daily limit so the exit is never blocked.</p>
           </section>
 
           <section id="rules" data-reveal>
@@ -148,7 +148,7 @@ export default function Docs() {
               <li><b>You can still be liquidated.</b> If price gaps through your thresholds faster than slices can run, Hyperliquid&apos;s liquidation engine can reach you first.</li>
               <li><b>Hedging needs free margin.</b> Without it the hedge is blocked.</li>
               <li><b>Keepers can be late or absent,</b> and fills can land anywhere within your slippage bound.</li>
-              <li><b>Liquidation price is computed.</b> In cross margin, other positions&apos; maintenance is approximated with a 10% buffer so the estimate errs early.</li>
+              <li><b>Liquidation price is computed.</b> Maintenance carries a 10% buffer, but HyperCore&apos;s higher margin tiers for very large positions are not modelled, so for those the estimate can land late.</li>
             </ul>
           </section>
 
@@ -160,7 +160,7 @@ export default function Docs() {
                 <tr><td>Slicer</td><td>The slice primitive. One paced slice per call. The only caller of the order path.</td></tr>
                 <tr><td>Rules</td><td>Rule validation, hash, arm and disarm, locked or loose rigidity.</td></tr>
                 <tr><td>Permission</td><td>Keeper scopes per user, expiry, instant revoke.</td></tr>
-                <tr><td>HealthSource</td><td>Permanent read address. Refuses data older than 3 seconds.</td></tr>
+                <tr><td>HealthSource</td><td>Permanent read address. Every read on mainnet is live from the current block; data older than 3 seconds is refused.</td></tr>
                 <tr><td>OrderSink</td><td>Permanent order address. Only the Slicer may call it.</td></tr>
                 <tr><td>RiskScore</td><td>View only: distance, risk, portfolio score, weakest-first ranking.</td></tr>
                 <tr><td>FeeEscrow</td><td>Prepaid USDC fees, charged only on executed actions.</td></tr>
@@ -169,7 +169,7 @@ export default function Docs() {
               </tbody>
             </table>
             <p>Behind the two permanent addresses sit HyperEVM&apos;s HyperCore read precompiles and CoreWriter, reached through your vault. A backend can only be swapped after a public 48 hour delay, so integrations never need to change addresses.</p>
-            <p>Test coverage: 112 tests across unit, scenario and fork tests against HyperEVM mainnet, and 11 invariants run 2,000 times each, including that every active hedge has its exit installed and that your own flatten never reverts. If Vexlon ever swaps its order backend, your vault keeps the old one until you accept the new one; until then you close positions from your vault directly.</p>
+            <p>Test coverage: 116 tests across unit, scenario and fork tests against HyperEVM mainnet, and 11 invariants run 2,000 times each, including that every active hedge has its exit installed and that your own flatten never reverts. If Vexlon ever swaps its order backend, your vault keeps the old one until you accept the new one; until then you close positions from your vault directly.</p>
           </section>
 
           <section id="status" data-reveal>
@@ -199,7 +199,7 @@ export default function Docs() {
             <h3>Does Vexlon open new positions?</h3>
             <p>Only the hedge leg, only when you enabled hedging, and it always has an exit attached. It never opens positions to trade.</p>
             <h3>What happens if data is stale?</h3>
-            <p>Automated actions refuse to run on data older than 3 seconds. Your own exits still work.</p>
+            <p>On mainnet every read is live HyperCore state from the current block. Automated actions refuse when the data cannot be read or is older than 3 seconds. Your own exits still work.</p>
           </section>
         </article>
       </div>

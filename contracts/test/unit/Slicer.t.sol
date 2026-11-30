@@ -223,4 +223,16 @@ contract SlicerTest is Base {
         assertTrue(slicer.trim(u2, ETH));
         assertEq(_szi(u2, ETH), -9e8);
     }
+
+    /// Alerts pace on their own clock: an alert never delays a trim.
+    function test_alertDoesNotBlockTrim() public {
+        vm.prank(keeper);
+        assertTrue(slicer.alert(user, BTC));
+        vm.prank(keeper);
+        assertTrue(slicer.trim(user, BTC));
+        vm.prank(keeper);
+        vm.expectRevert();
+        slicer.alert(user, BTC); // alerts still wait their own delay
+        assertEq(slicer.trackOf(user, BTC).stepsToday, 1, "alert not counted in the daily limit");
+    }
 }

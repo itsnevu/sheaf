@@ -226,4 +226,55 @@ abstract contract HedgeScenarios is Base {
     }
 }
 
-contract HedgeLocalTest is HedgeScenarios {}
+contract HedgeLocalTest is HedgeScenarios {
+
+    /// A hedge leg that vanished (unfilled IOC, or closed outside Vexlon): a keeper unhedge
+    /// sends no order, charges no fee and clears the tracked leg.
+    function test_unhedge_noOrderNoFee() public {
+        _armHedged(user, Rigidity.LOCKED);
+        _intoHedgeZone();
+        vm.prank(keeper);
+        slicer.hedge(user, BTC);
+        int256 h = core.sziOf(user, SOL);
+        vm.prank(user);
+        core.openPosition(SOL, -h); // the whole short is gone
+        _skip(5 hours); // past the deadline
+        uint256 feeBefore = fees.balanceOf(user);
+        vm.prank(keeper);
+        slicer.unhedge(user, BTC);
+        assertEq(fees.balanceOf(user), feeBefore, "no order, no fee");
+        assertEq(slicer.trackOf(user, BTC).hedgeSzi, 0, "leg cleared");
+        assertEq(slicer.hedgeLegsOn(user, SOL), 0);
+    }
+
+    /// Slices that never filled do not use up the hedge cap.
+    function test_hedge_unfilledSliceDoesNotUseCap() public {
+        _armHedged(user, Rigidity.LOCKED);
+        _intoHedgeZone();
+        vm.prank(keeper);
+        slicer.hedge(user, BTC);
+        int256 h = core.sziOf(user, SOL);
+        vm.prank(user);
+        core.openPosition(SOL, -h);
+        _skip(300);
+        vm.prank(keeper);
+        assertTrue(slicer.hedge(user, BTC));
+        assertEq(slicer.trackOf(user, BTC).hedgeSzi, int128(core.sziOf(user, SOL)), "tracks what is open");
+        assertEq(slicer.hedgeLegsOn(user, SOL), 1);
+    }
+
+    /// Automated actions never treat a hedge leg as a main position.
+    function test_hedgeMarket_notActedOnAsMain() public {
+        _armHedged(user, Rigidity.LOCKED);
+        _intoHedgeZone();
+        vm.prank(keeper);
+        slicer.hedge(user, BTC);
+        _setArm(user, SOL, _rule(SOL), Rigidity.LOCKED);
+        vm.prank(keeper);
+        vm.expectRevert(Slicer.HedgeAssetInUse.selector);
+        slicer.trim(user, SOL);
+        vm.prank(user);
+        slicer.unhedge(user, BTC);
+        assertEq(slicer.hedgeLegsOn(user, SOL), 0);
+    }
+}

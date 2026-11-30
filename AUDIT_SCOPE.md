@@ -18,7 +18,7 @@ Repository branch `vexlon`, directory `contracts/`. Solidity 0.8.24, via-IR, Fou
 | `VexlonTimelock.sol` | 50 | 48h queue for every admin call, owned by a 2-of-3 Safe |
 | `Permission.sol` | 47 | Keeper scopes per user, expiry, instant revoke |
 | `OrderSink.sol` | 28 | Router for orders; only the bound Slicer may call |
-| `HealthSource.sol` | 17 | Router for reads; refuses data older than 3 seconds |
+| `HealthSource.sol` | 17 | Router for reads; Refuses data older than 3 seconds; on mainnet every read is live from the current block |
 
 Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainnet path), `test/*`, `script/*`, the Next.js app, the keeper script.
 
@@ -50,7 +50,7 @@ Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainne
 
 ## HealthSourceReal
 
-**Does.** `staticcall`s the read precompile for position, mark price, asset info and account margin summary; converts to 1e8 size/price and 1e6 USD; computes liquidation price (cross: other legs' maintenance approximated with this asset's rate plus 10%, so the estimate errs early; isolated: from isolated raw USD).
+**Does.** `staticcall`s the read precompile for position, mark price, asset info and account margin summary; converts to 1e8 size/price and 1e6 USD; computes liquidation price (maintenance at the base margin tier plus a 10% buffer on every leg; cross: other legs approximated with this asset's rate; higher tiers for very large positions not modelled; isolated: from isolated raw USD).
 
 **Assumptions to verify.** Layout matches HyperEVM L1Read (verified live on 999 for all four reads); a read reflects HyperCore state as of the current EVM block (so `updatedAt = block.timestamp`); maintenance = 1 / (2 x max leverage).
 
@@ -98,7 +98,7 @@ Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainne
 | 4 | Medium | Maintenance margin uses 1 / (2 x max leverage) and ignores tiered margin tables, so very large positions trigger late | Open: keep rule notional caps below the first tier, or read margin tables |
 | 5 | Low | Freshness check cannot fire on HyperEVM (reads stamped with block.timestamp); invariant 11 is vacuous there | Open, documented |
 | 6 | Low | `uint16(asset)` and the hard-coded perp list 0 would read the wrong market for a builder-deployed perp | Fixed: registry refuses index >= 10000, health source refuses > uint16 |
-| 7 | Low | Keeper fee is paid even when the IOC order does not fill | Open, bounded by pacing and daily limits |
+| 7 | Low | Keeper fee is paid even when the IOC order does not fill | Open, bounded by pacing and daily limits. A keeper unhedge that sends no order now charges no fee |
 | 8 | Info | Market caps can only be tightened, so launch caps are permanent | Kept at defaults; limit exposure off-chain for the soft launch |
 | 9 | Info | Vault ownership is not transferable; a lost owner key locks the vault | Open, stated in the UI |
 

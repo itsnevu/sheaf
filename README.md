@@ -39,11 +39,11 @@ Full list: `contracts/deployments/hyperevm-mainnet-999.json`.
 | Part | Status |
 | --- | --- |
 | Contracts | 14 contracts, about 1,210 nSLOC, build green |
-| Tests | 112 pass, 0 skipped |
+| Tests | 116 pass, 0 skipped |
 | Invariants | 11, each 2,000 runs x depth 25, with a reachability test proving hedges and unhedges are exercised |
 | Fork tests | HyperEVM testnet (998): full flow and every hedge scenario. HyperEVM mainnet (999): USDC check, preflight, deploy refusal, full deploy path with Safe, timelock and a vault order through the live CoreWriter |
 | UI | Landing plus app, typecheck, vitest, copy check and build green. Lighthouse mobile: performance 89, accessibility 100 |
-| Mainnet | Deployed on HyperEVM mainnet (999); not audited |
+| Mainnet | Deployed on HyperEVM mainnet (999); not audited. The review fixes of 2026-12-01 (Slicer alert pacing and hedge tracking, HealthSourceReal buffer) are in this repo but not yet on mainnet |
 
 More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUILD_LOG.md).
 
@@ -68,7 +68,7 @@ More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUI
 | `Permission.sol` | Keeper agents per user, scopes, expiry, instant revoke |
 | `Rules.sol` | Rule hash, bound validation, arm/disarm, loose/locked rigidity, 10 minute loosening cooldown |
 | `Slicer.sol` | slice(size, step, delay). One slice per call. The only caller of OrderSink |
-| `HealthSource.sol` | Permanent `IHealthSource`. Refuses data older than 3 seconds |
+| `HealthSource.sol` | Permanent `IHealthSource`. Refuses data older than 3 seconds; on mainnet every read is live from the current block |
 | `OrderSink.sol` | Permanent `IOrderSink`. Only the Slicer may call it |
 | `real/HealthSourceReal.sol` | Reads HyperCore positions, mark, asset info and margin from the read precompile; computes liquidation price |
 | `real/OrderSinkReal.sol` | Accepts only factory vaults; rounds size and price; calls the vault's `placeOrder` |
@@ -127,11 +127,12 @@ A keeper is trusted for one thing: showing up. It can trigger slices your locked
 | Precompile freshness | A read reflects HyperCore state as of the current EVM block; reads are stamped with `block.timestamp`. |
 | Admin | Safe 1.3.0 exists on 999, so a fresh 2-of-3 Safe; it owns a 48h timelock that administers everything. |
 | Which parameter changes wait 48h | All of them, including tightening a market cap and disabling a market, since both can affect users' rules. |
-| Liquidation price | Computed. Cross margin approximates other legs' maintenance with this asset's rate plus 10%, so triggers err early. |
+| Liquidation price | Computed. Maintenance at the base margin tier plus a 10% buffer on every leg; cross margin approximates other legs with this asset's rate. HyperCore's higher tiers for very large positions are not modelled, so above the first tier the estimate can land late. |
 | Hedge ratio | Max 70%. Hedge blocked, with a clear message, when free margin cannot carry it. |
 | Hedge exit | Auto-unhedge mandatory, installed in the same step; deadline at most 7 days; the user can always close it. |
 | Started automated flatten | Runs to zero even if distance improves; a manual flatten ends it. |
-| Daily limit | Counts alert, trim, hedge. Flatten and unhedge are exempt so the exit is never blocked. |
+| Daily limit | Counts trim and hedge. Alerts pace on their own clock and never take a slot from a trim, hedge or flatten. Flatten and unhedge are exempt so the exit is never blocked. |
+| Hedge market | While a hedge leg is open on a market, automated actions refuse that market as a main position. A keeper unhedge that sends no order charges no fee, and slices that never filled are dropped from the tracked leg. |
 | Notional cap on rule change | Each rule version has its own trim budget; lowering the cap is loosening and waits the cooldown. |
 | Block space | HyperEVM small blocks are about 1 s and 2M gas; pacing (minimum 10 s between slices) is a risk choice. Deploying needs big blocks. |
 | Funding per day in the UI | From Hyperliquid's public hourly funding, times 24. Shown as an estimate; nothing on-chain depends on it. |
