@@ -10,12 +10,12 @@ export const hyperEvm = defineChain({
 });
 
 type Dep = Partial<Record<
-  | "chainId" | "USDC" | "MarketRegistry" | "Rules" | "Permission" | "HealthSource" | "OrderSink"
+  | "USDC" | "MarketRegistry" | "Rules" | "Permission" | "HealthSource" | "OrderSink"
   | "FeeEscrow" | "RiskScore" | "Slicer" | "VaultFactory",
   Address
->> & { chainId?: number };
+>> & { chainId?: number; startBlock?: number };
 
-export const addr: Dep = deployment as Dep;
+export const addr: Dep = deployment as unknown as Dep;
 export const deployed = Boolean(addr.Slicer);
 export const appChain = hyperEvm;
 
