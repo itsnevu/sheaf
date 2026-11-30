@@ -121,7 +121,7 @@ contract DeployMainnet is Script {
         o.safe = ISafeProxyFactory(c.safeFactory).createProxyWithNonce(c.safeSingleton, init, uint256(keccak256("vexlon")));
         o.timelock = new VexlonTimelock(o.safe);
         o.healthBackend = new HealthSourceReal(c.positionPc, c.markPxPc, c.perpInfoPc, c.marginPc);
-        o.orderBackend = new OrderSinkReal(c.perpInfoPc);
+        o.orderBackend = new OrderSinkReal(c.perpInfoPc, c.markPxPc);
         o.suite = VexlonDeploy.deploy(address(o.timelock), IERC20(c.usdc), address(o.healthBackend), address(o.orderBackend));
         o.vaults = new VaultFactory(address(o.suite.sink), c.coreWriter);
         o.orderBackend.bind(address(o.suite.sink), o.vaults);

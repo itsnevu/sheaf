@@ -21,9 +21,13 @@ interface IOrderRouter {
 /// Two lanes, nothing else:
 ///   owner   `exec` any call and `coreAction` any HyperCore action: deposit, withdraw,
 ///           trade by hand, set rules, grant keepers. Only the owner can move funds.
-///   Vexlon  `placeOrder`, callable only by the current OrderSink backend. The vault builds
-///           the action itself: always a limit order, always IOC. No other action id can
-///           come through this lane, so no Vexlon contract can withdraw or transfer.
+///   Vexlon  `placeOrder`, callable only by the order backend this vault trusts. The vault
+///           builds the action itself: always a limit order, always IOC. No other action id
+///           can come through this lane, so no Vexlon contract can withdraw or transfer.
+///
+/// The trusted backend is pinned when the vault is created. If Vexlon's admin later swaps
+/// the OrderSink backend, this vault keeps trusting the old one until its owner calls
+/// `acceptBackend`. Admin can therefore never put a new contract in front of a user's funds.
 contract VexlonVault {
     uint8 public constant TIF_IOC = 3;
     bytes4 public constant LIMIT_ORDER_HEADER = 0x01000001; // version 1, action id 1
@@ -31,9 +35,11 @@ contract VexlonVault {
     address public immutable owner;
     IOrderRouter public immutable sink;
     ICoreWriter public immutable coreWriter;
+    address public orderBackend;
 
     event Executed(address indexed target, uint256 value, bytes data);
     event CoreAction(bytes action);
+    event BackendAccepted(address indexed backend);
     event OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);
 
     error NotOwner();
@@ -45,6 +51,8 @@ contract VexlonVault {
         owner = owner_;
         sink = IOrderRouter(sink_);
         coreWriter = ICoreWriter(coreWriter_);
+        orderBackend = sink.backend();
+        emit BackendAccepted(orderBackend);
     }
 
     receive() external payable {}
@@ -74,10 +82,17 @@ contract VexlonVault {
         emit CoreAction(action);
     }
 
-    /// Vexlon lane: one IOC limit order. Only the backend the OrderSink router currently
-    /// points at may call it; a backend swap therefore waits the router's 48 hours.
+    /// Owner opt-in to the backend the OrderSink router points at now. Until then, orders from
+    /// a newly swapped backend are refused and the old backend stops being reachable through
+    /// the router, so the vault simply stops receiving automated orders.
+    function acceptBackend() external onlyOwner {
+        orderBackend = sink.backend();
+        emit BackendAccepted(orderBackend);
+    }
+
+    /// Vexlon lane: one IOC limit order, only from the backend this vault trusts.
     function placeOrder(uint32 asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid) external {
-        if (msg.sender != sink.backend()) revert NotOrderBackend();
+        if (msg.sender != orderBackend) revert NotOrderBackend();
         coreWriter.sendRawAction(
             abi.encodePacked(LIMIT_ORDER_HEADER, abi.encode(asset, isBuy, limitPx, sz, reduceOnly, TIF_IOC, cloid))
         );

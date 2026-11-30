@@ -6,7 +6,7 @@ import { useReadContract, useWaitForTransactionReceipt } from "wagmi";
 import { erc20Abi, parseUnits, isAddress, type Address } from "viem";
 import { Gate, Notice } from "@/components/ui";
 import { addr, ACT, MARKETS, symbolOf } from "@/lib/config";
-import { rulesAbi, feeEscrowAbi, permissionAbi, marketRegistryAbi, vaultFactoryAbi } from "@/lib/abi";
+import { rulesAbi, feeEscrowAbi, permissionAbi, marketRegistryAbi, vaultFactoryAbi, vexlonVaultAbi, orderSinkAbi } from "@/lib/abi";
 import { usePortfolio, useFeeBalance, useDefaultRule, useFunding, useVexlonAccount, useVexlonWrite, type RuleT } from "@/lib/hooks";
 import { marginWarning } from "@/lib/risk";
 import { hedgePreview } from "@/lib/hedge";
@@ -198,6 +198,9 @@ function Setup() {
   const { isLoading } = useWaitForTransactionReceipt({ hash, query: { enabled: Boolean(hash) } });
   const { data: allowance } = useReadContract({ address: addr.USDC!, abi: erc20Abi, functionName: "allowance", args: [account!, addr.FeeEscrow!], query: { enabled: Boolean(account) } });
   const { data: vaultUsdc } = useReadContract({ address: addr.USDC!, abi: erc20Abi, functionName: "balanceOf", args: [vault!], query: { enabled: Boolean(vault) } });
+  const { data: trusted } = useReadContract({ address: vault!, abi: vexlonVaultAbi, functionName: "orderBackend", query: { enabled: Boolean(vault) } });
+  const { data: current } = useReadContract({ address: addr.OrderSink!, abi: orderSinkAbi, functionName: "backend", query: { enabled: Boolean(vault && addr.OrderSink) } });
+  const backendChanged = Boolean(trusted && current && trusted !== current);
   const busy = isPending || isLoading;
   const amt = parseUnits(amount || "0", 6);
   const needsUsdcInVault = ((vaultUsdc as bigint | undefined) ?? 0n) < amt;
@@ -207,6 +210,12 @@ function Setup() {
     <div className="card" data-dotform>
       <h2>Permissions and fee balance</h2>
       <p>Three one-time steps. None of them gives anyone access to your funds.</p>
+      {backendChanged ? (
+        <Notice level="critical">
+          Vexlon&apos;s order backend changed to <span className="mono">{short(current as string)}</span>. Your vault still trusts the old one, so automated actions and the in-app flatten stop until you accept. Read the change first; you can always close positions from your vault directly.{" "}
+          <button type="button" disabled={busy} onClick={() => direct({ address: vault!, abi: vexlonVaultAbi, functionName: "acceptBackend" })}>Accept new backend</button>
+        </Notice>
+      ) : null}
       <ol>
         <li>
           <>

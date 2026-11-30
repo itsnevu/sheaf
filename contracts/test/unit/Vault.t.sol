@@ -98,18 +98,33 @@ contract VaultTest is Test {
         assertEq(cloid, 7);
     }
 
-    function test_placeOrderOnlyFromCurrentBackend() public {
+    function test_placeOrderOnlyFromPinnedBackend() public {
+        assertEq(vault.orderBackend(), address(this), "pinned at creation");
         vm.prank(owner); // not even the owner: owner trades through coreAction
         vm.expectRevert(VexlonVault.NotOrderBackend.selector);
         vault.placeOrder(0, true, 1, 1, false, 1);
 
+        // admin swaps the router's backend: the vault does not follow on its own
         address next = makeAddr("nextBackend");
-        router.set(next); // the router's 48h swap has passed
+        router.set(next);
+        vm.prank(next);
         vm.expectRevert(VexlonVault.NotOrderBackend.selector);
         vault.placeOrder(0, true, 1, 1, false, 1);
+
+        // a stranger cannot opt the vault in
+        vm.prank(stranger);
+        vm.expectRevert(VexlonVault.NotOwner.selector);
+        vault.acceptBackend();
+
+        // only after the owner accepts does the new backend reach the vault, and the old one stops
+        vm.prank(owner);
+        vault.acceptBackend();
+        assertEq(vault.orderBackend(), next);
         vm.prank(next);
         vault.placeOrder(0, true, 1, 1, false, 1);
         assertEq(cw.calls(), 1);
+        vm.expectRevert(VexlonVault.NotOrderBackend.selector);
+        vault.placeOrder(0, true, 1, 1, false, 1);
     }
 
     /// End to end on the real backends: the vault owner's own flatten goes Slicer ->
@@ -123,7 +138,7 @@ contract VaultTest is Test {
         MarkPc(MARK).set(0, 600000);
 
         HealthSourceReal hs = new HealthSourceReal(POS, MARK, INFO, MARGIN);
-        OrderSinkReal os = new OrderSinkReal(INFO);
+        OrderSinkReal os = new OrderSinkReal(INFO, MARK);
         Suite memory s = VexlonDeploy.deploy(address(this), IERC20(address(new MockUSDC())), address(hs), address(os));
         VaultFactory f = new VaultFactory(address(s.sink), address(cw));
         os.bind(address(s.sink), f);

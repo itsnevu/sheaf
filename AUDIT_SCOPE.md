@@ -56,15 +56,15 @@ Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainne
 
 ## OrderSinkReal
 
-**Does.** Router-only. Refuses any account that is not a `VaultFactory` vault. Rounds size down to the lot, price to 5 significant figures toward the passive side, increments the cloid and calls the vault's `placeOrder`. Router and factory are bound once by the deployer.
+**Does.** Router-only. Refuses any account that is not a `VaultFactory` vault. Turns an open-ended exit limit (1 or uint64 max) into mark +/- 5% from the markPx precompile. Rounds size down to the lot, price to 5 significant figures toward the passive side, increments the cloid and calls the vault's `placeOrder`. Router and factory are bound once by the deployer.
 
 ## VexlonVault, VaultFactory
 
 **Why.** HyperEVM's CoreWriter (`0x3333...3333`) acts only on its caller's own HyperCore account, so a contract cannot trade a wallet's account. Each user's position lives in their own vault, and the vault address is the user everywhere in Vexlon (rules, grants, fees, health reads).
 
-**Does.** Owner lane: `exec` (any call) and `coreAction` (any raw HyperCore action), owner only. Vexlon lane: `placeOrder`, callable only by `sink.backend()`, builds version 1 / action 1 (limit order) with TIF IOC itself, so no other action id can pass. Factory: one vault per owner via CREATE2, `isVault` registry.
+**Does.** Owner lane: `exec` (any call), `coreAction` (any raw HyperCore action) and `acceptBackend`, owner only. Vexlon lane: `placeOrder`, callable only by `orderBackend`, the backend pinned at creation (or later accepted by the owner), builds version 1 / action 1 (limit order) with TIF IOC itself, so no other action id can pass. Factory: one vault per owner via CREATE2, `isVault` registry.
 
-**Look at.** That the Vexlon lane cannot express anything but an IOC limit order; that `exec` cannot be reached by anyone but the owner; that a backend swap moves the trusted caller only after the router's 48h; that the owner's own `flatten` through `exec` behaves exactly like a wallet's.
+**Look at.** That the Vexlon lane cannot express anything but an IOC limit order; that `exec` cannot be reached by anyone but the owner; that an admin backend swap never reaches a vault without its owner's `acceptBackend`; that the owner's own `flatten` through `exec` behaves exactly like a wallet's.
 
 ## BackendRouter, HealthSource, OrderSink
 
@@ -87,6 +87,22 @@ Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainne
 **Does.** Up to 8 agents per user, scope bits (alert 1, trim 2, flatten 4, hedge 8, unhedge 16), optional expiry, instant revoke.
 
 ---
+
+## Internal review, 2026-11-30 (not an independent audit)
+
+| # | Severity | Finding | Status |
+| --- | --- | --- | --- |
+| 1 | High | The user's own flatten (and unhedge without data) sent limit 1 or uint64 max, which HyperCore rejects; the transaction succeeded while nothing closed | Fixed: `OrderSinkReal.exitLimit` sends mark +/- 5% |
+| 2 | High | Vaults trusted whatever backend the router pointed at, so a compromised admin could, after 96h, send any order from every vault | Fixed: backend pinned per vault, owner opt-in via `acceptBackend` |
+| 3 | Medium | Hedge state is recorded at intent; an own position on the hedge market could be cut by the hedge or by a reduce-only unhedge of a hedge that never filled | Fixed: hedge refused on a market with an own position; unhedge capped at the open hedge-side size |
+| 4 | Medium | Maintenance margin uses 1 / (2 x max leverage) and ignores tiered margin tables, so very large positions trigger late | Open: keep rule notional caps below the first tier, or read margin tables |
+| 5 | Low | Freshness check cannot fire on HyperEVM (reads stamped with block.timestamp); invariant 11 is vacuous there | Open, documented |
+| 6 | Low | `uint16(asset)` and the hard-coded perp list 0 would read the wrong market for a builder-deployed perp | Fixed: registry refuses index >= 10000, health source refuses > uint16 |
+| 7 | Low | Keeper fee is paid even when the IOC order does not fill | Open, bounded by pacing and daily limits |
+| 8 | Info | Market caps can only be tightened, so launch caps are permanent | Kept at defaults; limit exposure off-chain for the soft launch |
+| 9 | Info | Vault ownership is not transferable; a lost owner key locks the vault | Open, stated in the UI |
+
+Slither: no true positives (reentrancy reports are behind `nonReentrant` with trusted callees).
 
 ## Invariants (all 2,000 runs x depth 25, `test/invariant`)
 

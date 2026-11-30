@@ -50,6 +50,7 @@ contract HealthSourceReal is IHealthSource {
 
     error PrecompileFailed(address pc);
     error NoCode(address pc);
+    error UnsupportedAsset(uint32 asset);
 
     constructor(address position_, address markPx_, address perpInfo_, address marginSummary_) {
         positionPc = position_;
@@ -65,6 +66,8 @@ contract HealthSourceReal is IHealthSource {
     }
 
     function position(address account, uint32 asset) external view override returns (PositionData memory p) {
+        // the position precompile takes a uint16 index on the main perp dex
+        if (asset > type(uint16).max) revert UnsupportedAsset(asset);
         PerpInfo memory info = abi.decode(_call(perpInfoPc, abi.encode(asset)), (PerpInfo));
         L1Position memory lp = abi.decode(_call(positionPc, abi.encode(account, uint16(asset))), (L1Position));
         uint64 rawMark = abi.decode(_call(markPxPc, abi.encode(asset)), (uint64));

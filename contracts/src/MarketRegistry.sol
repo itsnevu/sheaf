@@ -13,6 +13,8 @@ contract MarketRegistry {
         string symbol;
     }
 
+    uint32 public constant MAX_ASSET = 10000;
+
     address public admin;
     address public pendingAdmin;
     address public immutable deployer;
@@ -61,7 +63,8 @@ contract MarketRegistry {
 
     function _list(uint32 asset, string calldata symbol, uint64 maxNotional, uint16 maxLeverage) internal {
         if (_markets[asset].maxLeverage != 0) revert AlreadyListed();
-        if (maxNotional == 0 || maxLeverage == 0 || maxLeverage > 50) revert BadParams();
+        // main perp dex only: builder-deployed perps (index >= 100000) live on other dexes
+        if (asset >= MAX_ASSET || maxNotional == 0 || maxLeverage == 0 || maxLeverage > 50) revert BadParams();
         _markets[asset] = Market(true, maxNotional, maxLeverage, symbol);
         assetIds.push(asset);
         emit MarketListed(asset, symbol, maxNotional, maxLeverage);

@@ -169,7 +169,7 @@ export default function Docs() {
               </tbody>
             </table>
             <p>Behind the two permanent addresses sit HyperEVM&apos;s HyperCore read precompiles and CoreWriter, reached through your vault. A backend can only be swapped after a public 48 hour delay, so integrations never need to change addresses.</p>
-            <p>Test coverage: 121 tests across unit, scenario and fork tests against HyperEVM mainnet, and 11 invariants run 2,000 times each, including that every active hedge has its exit installed and that your own flatten never reverts.</p>
+            <p>Test coverage: 112 tests across unit, scenario and fork tests against HyperEVM mainnet, and 11 invariants run 2,000 times each, including that every active hedge has its exit installed and that your own flatten never reverts. If Vexlon ever swaps its order backend, your vault keeps the old one until you accept the new one; until then you close positions from your vault directly.</p>
           </section>
 
           <section id="status" data-reveal>

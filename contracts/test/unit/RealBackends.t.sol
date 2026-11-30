@@ -31,6 +31,11 @@ contract RealBackendsTest is Test {
         MarkPc(MARK).set(0, 600000);
     }
 
+    function test_assetAboveMainDexRefused() public {
+        vm.expectRevert(abi.encodeWithSelector(HealthSourceReal.UnsupportedAsset.selector, uint32(110000)));
+        hs.position(user, 110000);
+    }
+
     function test_crossLongConvertsUnitsAndLiq() public {
         // 1 BTC = 100000 at szDecimals 5; entry notional 60,000 USDC (1e6)
         PositionPc(POS).set(user, 0, 100000, 60_000e6, 0, 10, false);
@@ -83,7 +88,7 @@ contract RealBackendsTest is Test {
     /// Backend bound to this test as its router, with a vault for `user`.
     function _orders() internal returns (CoreWriterRecorder cw, OrderSinkReal os, address v) {
         cw = new CoreWriterRecorder();
-        os = new OrderSinkReal(INFO);
+        os = new OrderSinkReal(INFO, MARK);
         RouterStub r = new RouterStub(address(os));
         VaultFactory f = new VaultFactory(address(r), address(cw));
         os.bind(address(this), f);
@@ -115,12 +120,28 @@ contract RealBackendsTest is Test {
     }
 
     function test_roundingHelpers() public {
-        OrderSinkReal os = new OrderSinkReal(address(2));
+        OrderSinkReal os = new OrderSinkReal(address(2), address(3));
         assertEq(os.roundPrice(5_941_234_560_000, 5, true), 5_941_200_000_000, "buys round down");
         assertEq(os.roundPrice(5_941_234_560_000, 5, false), 5_941_300_000_000, "sells round up");
-        assertEq(os.roundPrice(type(uint64).max, 5, true), type(uint64).max, "open exit limit kept");
         assertEq(os.roundSize(99, 5), 0);
         assertEq(os.roundSize(123_456_789, 2), 123_000_000);
+    }
+
+    /// Exits that name no price (the user's flatten, unhedge without data) get mark +/- 5%,
+    /// rounded to a valid tick, never 1 or uint64 max, which HyperCore would reject.
+    function test_openEndedExitUsesMarkBand() public {
+        (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
+        MarkPc(MARK).set(0, 600270); // 60,027.0
+        os.submit(Order(v, 0, false, 1, 1e8, true)); // sell, open-ended
+        assertEq(_px(cw.lastAction()), 57_026_000_000_00, "60,027.0 * 0.95 = 57,025.65 -> 57,026 (5 sig figs, sells round up)");
+        os.submit(Order(v, 0, true, type(uint64).max, 1e8, true)); // buy, open-ended
+        assertEq(_px(cw.lastAction()), 63_028_000_000_00, "60,027.0 * 1.05 = 63,028.35 -> 63,028 (buys round down)");
+    }
+
+    function _px(bytes memory a) internal pure returns (uint64 px) {
+        bytes memory body = new bytes(a.length - 4);
+        for (uint256 i; i < body.length; ++i) body[i] = a[i + 4];
+        (,, px,,,,) = abi.decode(body, (uint32, bool, uint64, uint64, bool, uint8, uint128));
     }
 
     function test_dustOrderSkipped() public {

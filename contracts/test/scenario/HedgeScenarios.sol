@@ -33,6 +33,35 @@ abstract contract HedgeScenarios is Base {
         assertEq(t.hedgeAsset, SOL);
     }
 
+    /// An own position on the hedge market would be cut by the hedge's opposite order.
+    function test_hedge_refusedWhenHedgeMarketHasOwnPosition() public {
+        _armHedged(user, Rigidity.LOCKED);
+        vm.prank(user);
+        core.openPosition(SOL, 10e8); // the user's own SOL long
+        _intoHedgeZone();
+        vm.prank(keeper);
+        vm.expectRevert(Slicer.HedgeAssetInUse.selector);
+        slicer.hedge(user, BTC);
+        assertEq(core.sziOf(user, SOL), 10e8, "own SOL long untouched");
+    }
+
+    /// A hedge slice that only partly survived must not make the unhedge close more than the
+    /// hedge-side position that is really there.
+    function test_unhedge_closesNoMoreThanWhatIsOpen() public {
+        _armHedged(user, Rigidity.LOCKED);
+        _intoHedgeZone();
+        vm.prank(keeper);
+        slicer.hedge(user, BTC);
+        int256 h = core.sziOf(user, SOL);
+        assertLt(h, 0);
+        vm.prank(user);
+        core.openPosition(SOL, -h / 2); // half the short is gone outside Vexlon
+        vm.prank(user);
+        slicer.unhedge(user, BTC);
+        assertEq(core.sziOf(user, SOL), 0, "closed what was open, did not flip to long");
+        assertEq(slicer.trackOf(user, BTC).hedgeSzi, 0, "hedge leg cleared");
+    }
+
     function test_hedge_ratioCappedAtRule() public {
         _onboard(user, BTC, 10_000e6, 1e8, 5e6);
         Rule memory r = _hedgeRule(BTC, SOL);

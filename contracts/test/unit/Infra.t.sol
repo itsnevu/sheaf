@@ -108,7 +108,7 @@ contract OrderSinkTest is Base {
     }
 
     function test_realBackendOnlyRouter() public {
-        OrderSinkReal real = new OrderSinkReal(address(0x80a));
+        OrderSinkReal real = new OrderSinkReal(address(0x80a), address(0x806));
         vm.expectRevert(OrderSinkReal.NotRouter.selector);
         real.submit(Order(user, BTC, false, 1, 1, true));
         VaultFactory f = new VaultFactory(address(sink), address(0x3333));
@@ -122,6 +122,11 @@ contract OrderSinkTest is Base {
 }
 
 contract MarketRegistryTest is Base {
+    function test_builderDexAssetRefused() public {
+        vm.expectRevert(MarketRegistry.BadParams.selector); // this test is the admin
+        markets.list(110000, "HIP3", 1_000e6, 10);
+    }
+
     function test_listed() public view {
         assertTrue(markets.isEnabled(BTC));
         assertEq(markets.market(BTC).maxLeverage, 40);

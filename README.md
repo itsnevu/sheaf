@@ -25,7 +25,7 @@ Vexlon does not remove liquidation risk and promises no outcome. It is a tool. *
 | Part | Status |
 | --- | --- |
 | Contracts | 14 contracts, about 1,210 nSLOC, build green |
-| Tests | 121 pass, 0 skipped |
+| Tests | 112 pass, 0 skipped |
 | Invariants | 11, each 2,000 runs x depth 25, with a reachability test proving hedges and unhedges are exercised |
 | Fork tests | HyperEVM testnet (998): full flow and every hedge scenario. HyperEVM mainnet (999): USDC check, preflight, deploy refusal, full deploy path with Safe, timelock and a vault order through the live CoreWriter |
 | UI | Landing plus app, typecheck, vitest, copy check and build green. Lighthouse mobile: performance 89, accessibility 100 |
@@ -83,11 +83,13 @@ Auto-unhedge closes the hedge leg when distance is back above the hedge threshol
 
 - Vexlon sends IOC limit orders only. No withdraw, transfer or approve exists anywhere in it.
 - Every order is reduce-only, except the slice that opens a hedge leg.
-- HyperEVM's CoreWriter acts only on its caller's own HyperCore account, so each user trades from their own `VexlonVault`. The vault address is the user everywhere in Vexlon. Its Vexlon lane builds every order itself as an IOC limit order and accepts it only from the current order backend. Only the owner can deposit, withdraw or trade by hand.
+- HyperEVM's CoreWriter acts only on its caller's own HyperCore account, so each user trades from their own `VexlonVault`. The vault address is the user everywhere in Vexlon. Its Vexlon lane builds every order itself as an IOC limit order and accepts it only from the order backend pinned when the vault was created. Only the owner can deposit, withdraw or trade by hand.
 - `OrderSink` only accepts the `Slicer`, bound once at deploy.
 - Keepers hold scopes per user in `Permission` and can be revoked at once.
 - Vexlon's shared contracts never hold margin. Margin sits in the user's own vault; the only tokens the shared contracts hold are fee balances in `FeeEscrow`, withdrawable at any time.
-- Admin (timelock, 48h, Safe 2-of-3) can list markets, tighten caps, disable markets, and swap the read or order backend (48h in the timelock plus 48h in the router). It cannot touch rules, permissions, positions or fee balances.
+- Admin (timelock, 48h, Safe 2-of-3) can list markets, tighten caps, disable markets, and swap the read or order backend (48h in the timelock plus 48h in the router). It cannot touch rules, permissions, positions or fee balances. A swapped order backend reaches a vault only after that vault's owner calls `acceptBackend`; until then automated actions and the in-app flatten stop for that vault, and the owner can still close positions directly with `coreAction`.
+- Exits that name no price (the user's flatten, an unhedge without data) are sent at mark +/- 5%, because HyperCore rejects prices far from the reference price. A move of more than 5% before the order lands leaves it unfilled.
+- A hedge only opens on a market where the vault holds no position of its own, and an unhedge never closes more than the hedge-side position that is open.
 
 ## Keeper trust
 

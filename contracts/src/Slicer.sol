@@ -91,6 +91,7 @@ contract Slicer {
     error NoHedge();
     error UnhedgeNotDue();
     error NothingEligible();
+    error HedgeAssetInUse();
 
     constructor(
         Rules rules_,
@@ -228,6 +229,10 @@ contract Slicer {
     function _hedge(address user, uint32 asset, Rule memory r, PositionData memory p, Track storage t, uint256 d) internal {
         if (t.hedgeSzi != 0 && t.hedgeAsset != r.hedgeAsset) revert HedgeFull();
         PositionData memory hp = health.readFresh(user, r.hedgeAsset);
+        bool isBuy = p.szi < 0; // opposite exposure to the main leg
+        // The hedge market must hold nothing but this hedge. An own position there would be
+        // cut by the hedge's opposite order, or later by its reduce-only unhedge.
+        if (hp.szi != 0 && (t.hedgeSzi == 0 || (hp.szi > 0) != isBuy)) revert HedgeAssetInUse();
         uint256 mainN = risk.notionalOf(p.szi, p.markPx);
         uint256 capN = mainN * r.hedgeRatioBps / 10000; // <= 70% by rule validation
         uint256 curN = risk.notionalOf(int256(t.hedgeSzi), hp.markPx);
@@ -242,7 +247,6 @@ contract Slicer {
         uint256 need = sliceN / markets.market(r.hedgeAsset).maxLeverage + 1;
         if (free < need) revert InsufficientMarginForHedge(free, need);
 
-        bool isBuy = p.szi < 0; // opposite exposure to the main leg
         if (t.hedgeSzi == 0) {
             // invariant: the auto-unhedge is installed in the same step that opens the hedge
             t.hedgeAsset = r.hedgeAsset;
@@ -284,8 +288,13 @@ contract Slicer {
         bool isBuy = t.hedgeSzi < 0;
         uint32 hAsset = t.hedgeAsset;
         uint256 limitPx = isBuy ? type(uint64).max : 1;
+        uint256 sendSz = sz;
         try health.position(user, hAsset) returns (PositionData memory hp) {
             if (hp.markPx != 0) limitPx = _limit(isBuy, hp.markPx, r.maxSlippageBps == 0 ? 100 : r.maxSlippageBps);
+            // close no more than the hedge-side position that is really there: a hedge slice
+            // that never filled must not cut anything else on that market
+            uint256 open = hp.szi != 0 && (hp.szi > 0) == !isBuy ? _abs(hp.szi) : 0;
+            if (sendSz > open) sendSz = open;
         } catch {}
         t.hedgeSzi += isBuy ? int128(int256(sz)) : -int128(int256(sz));
         if (t.hedgeSzi == 0) {
@@ -297,7 +306,7 @@ contract Slicer {
             t.hedgeRatioBps = 0;
             emit HedgeClosed(user, asset);
         }
-        _send(user, hAsset, isBuy, sz, limitPx, true);
+        if (sendSz != 0) _send(user, hAsset, isBuy, sendSz, limitPx, true);
         _stats[user].unhedges += 1;
         _emit(user, asset, Act.UNHEDGE, sz, limitPx, 0, 0);
         return true;

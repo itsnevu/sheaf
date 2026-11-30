@@ -10,8 +10,9 @@ import {VexlonVault, VaultFactory} from "./VexlonVault.sol";
 /// to the user's VexlonVault, which builds the CoreWriter limit-order action itself:
 ///   bytes1(0x01) version | bytes3(0x000001) action id | abi.encode(asset, isBuy, limitPx, sz,
 ///   reduceOnly, tif, cloid), with limitPx and sz as 1e8 * human value, tif 3 = IOC.
-/// This contract only checks the account is a vault and rounds size and price to the market's
-/// lot and tick.
+/// This contract checks the account is a vault, rounds size and price to the market's lot and
+/// tick, and turns an open-ended exit limit (0, 1 or uint64 max from the Slicer's exits) into
+/// mark +/- EXIT_BAND, because HyperCore rejects prices far from the reference price.
 contract OrderSinkReal is IOrderSink {
     struct PerpInfo {
         string coin;
@@ -21,8 +22,11 @@ contract OrderSinkReal is IOrderSink {
         bool onlyIsolated;
     }
 
+    uint256 public constant EXIT_BAND_BPS = 500; // 5% through mark for open-ended exits
+
     address public immutable deployer;
     address public immutable perpInfoPc;
+    address public immutable markPxPc;
     address public router;
     VaultFactory public factory;
     uint128 public nonce;
@@ -32,9 +36,10 @@ contract OrderSinkReal is IOrderSink {
     error PrecompileFailed();
     error AlreadyBound();
 
-    constructor(address perpInfo_) {
+    constructor(address perpInfo_, address markPx_) {
         deployer = msg.sender;
         perpInfoPc = perpInfo_;
+        markPxPc = markPx_;
     }
 
     /// One-shot: the deployer binds the OrderSink router this backend serves and the factory
@@ -53,7 +58,9 @@ contract OrderSinkReal is IOrderSink {
         uint8 szd = _szDecimals(o.asset);
         uint64 sz = roundSize(o.sz, szd);
         if (sz == 0) return; // below the market's lot size: nothing to send
-        uint64 px = roundPrice(o.limitPx, szd, o.isBuy);
+        uint64 limit = o.limitPx;
+        if (limit <= 1 || limit == type(uint64).max) limit = exitLimit(o.asset, szd, o.isBuy);
+        uint64 px = roundPrice(limit, szd, o.isBuy);
         nonce += 1;
         VexlonVault(payable(o.account)).placeOrder(o.asset, o.isBuy, px, sz, o.reduceOnly, nonce);
     }
@@ -68,7 +75,6 @@ contract OrderSinkReal is IOrderSink {
     /// Rounded toward the passive side (buy down, sell up) so the order never crosses
     /// further than the slippage bound the rule allows.
     function roundPrice(uint64 px1e8, uint8 szd, bool isBuy) public pure returns (uint64) {
-        if (px1e8 == type(uint64).max || px1e8 <= 1) return px1e8; // open-ended exit limits
         uint256 step = 10 ** (2 + szd); // max decimals for perps: 6 - szDecimals
         uint256 digits;
         for (uint256 v = px1e8; v > 0; v /= 10) ++digits;
@@ -78,6 +84,16 @@ contract OrderSinkReal is IOrderSink {
         uint256 down = px1e8 - (px1e8 % step);
         if (isBuy || down == px1e8) return uint64(down);
         return uint64(down + step);
+    }
+
+    /// Mark +/- EXIT_BAND_BPS in 1e8, the limit for an exit that names no price.
+    function exitLimit(uint32 asset, uint8 szd, bool isBuy) public view returns (uint64) {
+        (bool ok, bytes memory out) = markPxPc.staticcall(abi.encode(asset));
+        if (!ok || out.length == 0) revert PrecompileFailed();
+        uint256 mark = uint256(abi.decode(out, (uint64))) * 10 ** (2 + szd);
+        if (mark == 0) revert PrecompileFailed();
+        uint256 px = isBuy ? mark * (10000 + EXIT_BAND_BPS) / 10000 : mark * (10000 - EXIT_BAND_BPS) / 10000;
+        return px > type(uint64).max ? type(uint64).max - 1 : uint64(px);
     }
 
     function _szDecimals(uint32 asset) internal view returns (uint8) {

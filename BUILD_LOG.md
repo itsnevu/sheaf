@@ -2,6 +2,14 @@
 
 Newest first. Dates are UTC.
 
+## 2026-11-30: internal review fixes
+
+- Open-ended exits now go out at mark +/- 5% instead of 1 or uint64 max (rejected by HyperCore).
+- Vaults pin their order backend; an admin backend swap needs each owner's `acceptBackend`. The rules page shows the pending change.
+- Hedge refused on a market where the vault holds its own position; unhedge capped at the open hedge-side size.
+- Markets limited to HyperCore's main perp list (index < 10000); builder-deployed perps are refused.
+- Findings and status in AUDIT_SCOPE.md. 112 tests pass.
+
 ## 2026-11-30: move to HyperEVM mainnet, per-user vaults
 
 - **Chain.** Target moved from Elysium (99901) to HyperEVM mainnet (999); testnet from 99801 to 998. Elysium's read precompile and ElysiumCoreWriter were still absent, while every dependency is live on HyperEVM.
