@@ -25,8 +25,7 @@ runs = 200
 depth = 25
 
 [rpc_endpoints]
-elysium_testnet = "https://testnet-rpc.elysium.kinetiq.xyz"
-elysium_mainnet = "https://rpc.elysium.kinetiq.xyz"
+hyperevm_mainnet = "https://rpc.hyperliquid.xyz/evm"
 
 [lint]
 exclude_lints = ["unsafe-typecast", "block-timestamp", "mixed-case-variable", "mixed-case-function", "screaming-snake-case-immutable", "asm-keccak256", "erc20-unchecked-transfer"]

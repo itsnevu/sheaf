@@ -1,33 +1,23 @@
 import { defineChain, type Address } from "viem";
 import deployment from "./deployment.json";
 
-export const elysiumMainnet = defineChain({
-  id: 99901,
-  name: "Elysium",
+export const hyperEvm = defineChain({
+  id: 999,
+  name: "HyperEVM",
   nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
-  rpcUrls: { default: { http: ["https://rpc.elysium.kinetiq.xyz"] } },
-  blockExplorers: { default: { name: "Elysium explorer", url: "https://elysium.kinetiq.xyz/explorer" } },
-});
-
-export const elysiumTestnet = defineChain({
-  id: 99801,
-  name: "Elysium Testnet",
-  nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
-  rpcUrls: { default: { http: ["https://testnet-rpc.elysium.kinetiq.xyz"] } },
-  blockExplorers: { default: { name: "Elysium testnet explorer", url: "https://elysium.kinetiq.xyz/testnet-explorer" } },
-  testnet: true,
+  rpcUrls: { default: { http: ["https://rpc.hyperliquid.xyz/evm"] } },
+  blockExplorers: { default: { name: "HyperEVMScan", url: "https://hyperevmscan.io" } },
 });
 
 type Dep = Partial<Record<
-  "chainId" | "USDC" | "MockCore" | "MarketRegistry" | "Rules" | "Permission" | "HealthSource" | "OrderSink" | "FeeEscrow" | "RiskScore" | "Slicer",
+  | "chainId" | "USDC" | "MarketRegistry" | "Rules" | "Permission" | "HealthSource" | "OrderSink"
+  | "FeeEscrow" | "RiskScore" | "Slicer" | "VaultFactory",
   Address
 >> & { chainId?: number };
 
 export const addr: Dep = deployment as Dep;
 export const deployed = Boolean(addr.Slicer);
-/// The app follows whatever chain the synced deployment is on; mainnet when there is none.
-export const appChain = addr.chainId === 99801 ? elysiumTestnet : elysiumMainnet;
-export const isTestnet = appChain.id === 99801;
+export const appChain = hyperEvm;
 
 /// HyperCore perp indexes.
 export const MARKETS = [

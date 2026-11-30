@@ -7,6 +7,7 @@ import {HealthSource} from "../../src/HealthSource.sol";
 import {HealthSourceReal} from "../../src/real/HealthSourceReal.sol";
 import {OrderSink} from "../../src/OrderSink.sol";
 import {OrderSinkReal} from "../../src/real/OrderSinkReal.sol";
+import {VaultFactory} from "../../src/real/VexlonVault.sol";
 import {MarketRegistry} from "../../src/MarketRegistry.sol";
 import {FeeEscrow} from "../../src/FeeEscrow.sol";
 import {Permission} from "../../src/Permission.sol";
@@ -107,12 +108,13 @@ contract OrderSinkTest is Base {
     }
 
     function test_realBackendOnlyRouter() public {
-        OrderSinkReal real = new OrderSinkReal(address(0x3333), address(0x80a));
+        OrderSinkReal real = new OrderSinkReal(address(0x80a));
         vm.expectRevert(OrderSinkReal.NotRouter.selector);
         real.submit(Order(user, BTC, false, 1, 1, true));
-        real.bindRouter(address(sink));
+        VaultFactory f = new VaultFactory(address(sink), address(0x3333));
+        real.bind(address(sink), f);
         vm.expectRevert(OrderSinkReal.AlreadyBound.selector);
-        real.bindRouter(address(this));
+        real.bind(address(this), f);
         vm.prank(stranger);
         vm.expectRevert(OrderSinkReal.NotRouter.selector);
         real.submit(Order(user, BTC, false, 1, 1, true));

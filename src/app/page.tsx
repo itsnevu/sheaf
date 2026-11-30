@@ -22,7 +22,7 @@ export default function Landing() {
           <div className="wrap hero">
             <div className="hero-copy" data-parallax="0.08">
               <h1>Reduce risk<br />without closing.</h1>
-              <p className="lead">Vexlon trims and hedges your Hyperliquid perps before the bot gets there. Your funds never leave your account.</p>
+              <p className="lead">Vexlon trims and hedges your Hyperliquid perps before the bot gets there. Your margin stays in a vault only you can withdraw from.</p>
               <div className="row-actions">
                 <Link className="pill" href="/dashboard">Connect wallet</Link>
                 <Link className="pill outline" href={DOCS}>Read the docs</Link>
@@ -78,16 +78,16 @@ export default function Landing() {
           <h2 id="true-h" data-calm data-parallax="0.06" data-reveal>What stays true.</h2>
           <div className="gallery" data-calm data-reveal-group>
             <Plate img="/engravings/shield.svg" alt="A shield with a central boss">
-              <h3>Trade-only agent</h3>
-              <p>HyperCore itself stops the agent from withdrawing or transferring. Revoke it with one action.</p>
+              <h3>Orders only</h3>
+              <p>Your vault takes one kind of call from Vexlon: an IOC order under your rule. There is no withdraw or transfer path.</p>
             </Plate>
             <Plate img="/engravings/hourglass.svg" alt="An hourglass with sand running">
               <h3>Ten minute cooldown</h3>
               <p>Loosening a locked rule waits. Tightening never does. Flatten never waits.</p>
             </Plate>
             <Plate img="/engravings/urn.svg" alt="A stone urn with laurel sprigs">
-              <h3>Your funds stay put</h3>
-              <p>No vault, no pool. Margin never leaves your own HyperCore account.</p>
+              <h3>Your funds stay yours</h3>
+              <p>No pool. Your margin sits in your own vault on HyperCore, and only your wallet can move it.</p>
             </Plate>
             <Plate img="/engravings/wreath.svg" alt="A laurel wreath tied with a ribbon">
               <h3>Proof on-chain</h3>

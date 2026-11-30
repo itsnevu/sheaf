@@ -2,15 +2,15 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
-import { parseUnits, isAddress, type Address } from "viem";
+import { useReadContract, useWaitForTransactionReceipt } from "wagmi";
+import { erc20Abi, parseUnits, isAddress, type Address } from "viem";
 import { Gate, Notice } from "@/components/ui";
-import { addr, ACT, MARKETS, symbolOf, isTestnet } from "@/lib/config";
-import { rulesAbi, feeEscrowAbi, mockUSDCAbi, permissionAbi, mockCoreAbi, marketRegistryAbi } from "@/lib/abi";
-import { usePortfolio, useFeeBalance, useDefaultRule, useFunding, type RuleT } from "@/lib/hooks";
+import { addr, ACT, MARKETS, symbolOf } from "@/lib/config";
+import { rulesAbi, feeEscrowAbi, permissionAbi, marketRegistryAbi, vaultFactoryAbi } from "@/lib/abi";
+import { usePortfolio, useFeeBalance, useDefaultRule, useFunding, useVexlonAccount, useVexlonWrite, type RuleT } from "@/lib/hooks";
 import { marginWarning } from "@/lib/risk";
 import { hedgePreview } from "@/lib/hedge";
-import { pct, time, usd } from "@/lib/format";
+import { pct, short, time, usd } from "@/lib/format";
 
 export default function RulesPage() {
   return (
@@ -39,7 +39,7 @@ function RuleForm() {
   const funding = useFunding();
   const [f, setF] = useState<RuleT | null>(null);
   const [locked, setLocked] = useState(true);
-  const { writeContract, data: hash, isPending, error } = useWriteContract();
+  const { send: writeContract, data: hash, isPending, error } = useVexlonWrite();
   const { isLoading } = useWaitForTransactionReceipt({ hash });
   const st = row?.state;
   const { data: hedgeMarket } = useReadContract({
@@ -190,17 +190,18 @@ function RuleForm() {
 }
 
 function Setup() {
-  const { address } = useAccount();
+  const { account, vault, needsVault, refetch: refetchVault } = useVexlonAccount();
   const { balance, fee, refetch } = useFeeBalance();
   const [amount, setAmount] = useState("5");
   const [keeper, setKeeper] = useState("");
-  const { writeContract, data: hash, isPending, error } = useWriteContract();
+  const { send, direct, data: hash, isPending, error } = useVexlonWrite();
   const { isLoading } = useWaitForTransactionReceipt({ hash, query: { enabled: Boolean(hash) } });
-  const { data: agentOk } = useReadContract({ address: addr.MockCore!, abi: mockCoreAbi, functionName: "agentApproved", args: [address!, addr.OrderSink!], query: { enabled: Boolean(address && isTestnet && addr.MockCore) } });
-  const { data: allowance } = useReadContract({ address: addr.USDC!, abi: mockUSDCAbi, functionName: "allowance", args: [address!, addr.FeeEscrow!], query: { enabled: Boolean(address) } });
+  const { data: allowance } = useReadContract({ address: addr.USDC!, abi: erc20Abi, functionName: "allowance", args: [account!, addr.FeeEscrow!], query: { enabled: Boolean(account) } });
+  const { data: vaultUsdc } = useReadContract({ address: addr.USDC!, abi: erc20Abi, functionName: "balanceOf", args: [vault!], query: { enabled: Boolean(vault) } });
   const busy = isPending || isLoading;
   const amt = parseUnits(amount || "0", 6);
-  useEffect(() => { if (!isLoading && hash) refetch(); }, [isLoading, hash, refetch]);
+  const needsUsdcInVault = ((vaultUsdc as bigint | undefined) ?? 0n) < amt;
+  useEffect(() => { if (!isLoading && hash) { refetch(); refetchVault(); } }, [isLoading, hash, refetch, refetchVault]);
 
   return (
     <div className="card" data-dotform>
@@ -208,33 +209,35 @@ function Setup() {
       <p>Three one-time steps. None of them gives anyone access to your funds.</p>
       <ol>
         <li>
-          <b>Approve a trade-only agent</b> on your HyperCore account. HyperCore itself forbids that agent from withdrawing or transferring.{" "}
-          {isTestnet ? (
-            agentOk ? <span className="tag on">Done</span> : (
-              <button type="button" disabled={busy} onClick={() => writeContract({ address: addr.MockCore!, abi: mockCoreAbi, functionName: "approveAgent", args: [addr.OrderSink!, true] })}>Approve on the simulated core</button>
-            )
-          ) : (
-            <span>On mainnet this is the native HyperCore agent approval; it can be revoked at any time with one HyperCore action.</span>
-          )}
+          <>
+              <b>Create your vault</b>, your own HyperCore trading account on HyperEVM. Only your wallet can deposit, withdraw or trade by hand; Vexlon can only send it IOC orders under your rules.{" "}
+              {vault ? <span className="tag on mono">{short(vault)}</span> : needsVault ? (
+                <button type="button" disabled={busy} onClick={() => direct({ address: addr.VaultFactory!, abi: vaultFactoryAbi, functionName: "create" })}>Create vault</button>
+              ) : null}
+              {vault ? <p className="hint">Move the margin you want watched to this address on HyperCore. Positions opened from the vault are the ones Vexlon reads.</p> : null}
+          </>
         </li>
         <li>
           <b>Fund the fee balance</b> (USDC). {fee !== undefined ? usd(fee) : "-"} is charged only when an action actually runs, and paid to the keeper that ran it. Current balance {balance !== undefined ? usd(balance) : "-"}.
           <div className="row-actions" style={{ marginTop: 10 }}>
             <input style={{ maxWidth: 140 }} type="number" min={0.1} value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount in USDC" />
-            {((allowance as bigint | undefined) ?? 0n) < amt ? (
-              <button type="button" disabled={busy} onClick={() => writeContract({ address: addr.USDC!, abi: mockUSDCAbi, functionName: "approve", args: [addr.FeeEscrow!, amt] })}>Approve USDC</button>
+            {needsUsdcInVault ? (
+              <button type="button" disabled={busy || !vault || amt === 0n} onClick={() => direct({ address: addr.USDC!, abi: erc20Abi, functionName: "transfer", args: [vault!, amt] })}>Move USDC to vault</button>
+            ) : ((allowance as bigint | undefined) ?? 0n) < amt ? (
+              <button type="button" disabled={busy || !account} onClick={() => send({ address: addr.USDC!, abi: erc20Abi, functionName: "approve", args: [addr.FeeEscrow!, amt] })}>Approve USDC</button>
             ) : (
-              <button type="button" disabled={busy || amt === 0n} onClick={() => writeContract({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "deposit", args: [amt] })}>Deposit</button>
+              <button type="button" disabled={busy || amt === 0n} onClick={() => send({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "deposit", args: [amt] })}>Deposit</button>
             )}
-            <button type="button" className="outline" disabled={busy || !balance} onClick={() => writeContract({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "withdraw", args: [balance!] })}>Withdraw all</button>
+            <button type="button" className="outline" disabled={busy || !balance} onClick={() => send({ address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "withdraw", args: [balance!] })}>Withdraw all</button>
           </div>
+          <p className="hint">Withdrawn fees return to your vault.</p>
         </li>
         <li>
           <b>Appoint a keeper</b>. It may trigger warn, trim, hedge, unhedge and flatten under your rules only. Revocable at any time, effective at once.
           <div className="row-actions" style={{ marginTop: 10 }}>
             <input style={{ maxWidth: 380 }} className="mono" placeholder="0x keeper address" aria-label="Keeper address" value={keeper} onChange={(e) => setKeeper(e.target.value)} />
-            <button type="button" disabled={busy || !isAddress(keeper)} onClick={() => writeContract({ address: addr.Permission!, abi: permissionAbi, functionName: "grant", args: [keeper as Address, 31, 0n] })}>Grant</button>
-            <button type="button" className="outline" disabled={busy || !isAddress(keeper)} onClick={() => writeContract({ address: addr.Permission!, abi: permissionAbi, functionName: "revoke", args: [keeper as Address] })}>Revoke</button>
+            <button type="button" disabled={busy || !isAddress(keeper)} onClick={() => send({ address: addr.Permission!, abi: permissionAbi, functionName: "grant", args: [keeper as Address, 31, 0n] })}>Grant</button>
+            <button type="button" className="outline" disabled={busy || !isAddress(keeper)} onClick={() => send({ address: addr.Permission!, abi: permissionAbi, functionName: "revoke", args: [keeper as Address] })}>Revoke</button>
           </div>
         </li>
       </ol>

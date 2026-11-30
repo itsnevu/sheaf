@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider, createConfig, http } from "wagmi";
 import { injected } from "wagmi/connectors";
 import { useState, type ReactNode } from "react";
-import { elysiumTestnet } from "@/lib/config";
+import { appChain } from "@/lib/config";
 
+const rpc = process.env.NEXT_PUBLIC_RPC_URL || undefined;
 const config = createConfig({
-  chains: [elysiumTestnet],
+  chains: [appChain],
   connectors: [injected()],
-  transports: { [elysiumTestnet.id]: http() },
+  transports: { [appChain.id]: http(rpc) },
   ssr: true,
 });
 

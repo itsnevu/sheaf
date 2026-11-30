@@ -1,6 +1,7 @@
 // Vexlon keeper. Watches armed positions and calls one slice at a time.
 // It can only trigger alert / trim / flatten for users who granted it a scope. It cannot move
 // funds, change rules or open positions. If it stops, positions are simply no longer watched.
+// On mainnet each user is a VexlonVault address.
 //
 //   KEEPER_PRIVATE_KEY=0x... node scripts/keeper.mjs
 // Optional: RPC_URL, INTERVAL_MS (default 15000), USERS (comma list; default: discovered
@@ -8,16 +9,15 @@
 import { createPublicClient, createWalletClient, http, parseAbiItem, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { readFileSync, existsSync } from "node:fs";
-const MAIN = "contracts/deployments/elysium-mainnet-99901.json";
-const TEST = "contracts/deployments/elysium-testnet-99801.json";
-const depPath = process.env.DEPLOYMENT ?? (existsSync(MAIN) ? MAIN : TEST);
+const depPath = process.env.DEPLOYMENT ?? "contracts/deployments/hyperevm-mainnet-999.json";
+if (!existsSync(depPath)) throw new Error(`no deployment at ${depPath}`);
 const dep = JSON.parse(readFileSync(depPath, "utf8"));
 const slicerAbi = JSON.parse(readFileSync("contracts/out/Slicer.sol/Slicer.json", "utf8")).abi;
 const rulesAbi = JSON.parse(readFileSync("contracts/out/Rules.sol/Rules.json", "utf8")).abi;
 
-const chainId = Number(dep.chainId ?? 99801);
-const rpc = process.env.RPC_URL ?? (chainId === 99901 ? "https://rpc.elysium.kinetiq.xyz" : "https://testnet-rpc.elysium.kinetiq.xyz");
-const chain = defineChain({ id: chainId, name: chainId === 99901 ? "Elysium" : "Elysium Testnet", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } });
+const chainId = 999;
+const rpc = process.env.RPC_URL ?? "https://rpc.hyperliquid.xyz/evm";
+const chain = defineChain({ id: chainId, name: "HyperEVM", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } });
 const pub = createPublicClient({ chain, transport: http(rpc) });
 const key = process.env.KEEPER_PRIVATE_KEY;
 if (!key) throw new Error("KEEPER_PRIVATE_KEY is empty");

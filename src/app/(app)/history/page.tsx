@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useAccount, usePublicClient } from "wagmi";
+import { usePublicClient } from "wagmi";
+import { useVexlonAccount } from "@/lib/hooks";
 import { parseAbiItem } from "viem";
 import { Gate } from "@/components/ui";
 import { addr, actName, explorerTx, symbolOf } from "@/lib/config";
@@ -24,7 +25,7 @@ export default function HistoryPage() {
 }
 
 function History() {
-  const { address } = useAccount();
+  const { account: address } = useVexlonAccount();
   const client = usePublicClient();
   const q = useQuery({
     queryKey: ["history", address],

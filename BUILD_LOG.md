@@ -2,6 +2,16 @@
 
 Newest first. Dates are UTC.
 
+## 2026-11-30: move to HyperEVM mainnet, per-user vaults
+
+- **Chain.** Target moved from Elysium (99901) to HyperEVM mainnet (999); testnet from 99801 to 998. Elysium's read precompile and ElysiumCoreWriter were still absent, while every dependency is live on HyperEVM.
+- **Order path.** HyperEVM's CoreWriter acts only on the caller's own HyperCore account, so the agent model does not carry over. New `VexlonVault` (one per user, from `VaultFactory`) owns the user's HyperCore account. `OrderSinkReal` now only accepts factory vaults and calls the vault's `placeOrder`, which builds an IOC limit order itself. `Slicer`, `Rules`, `Permission`, `FeeEscrow`, `RiskScore`, `MarketRegistry` and the routers are unchanged; the vault address is the user.
+- **Probe.** `probe.sh` on 999: USDC `0xb88339CB7199b77E23DB6E890353E22632Ba630f` (USDC, 6 decimals), Safe 1.3.0, all four read precompiles and CoreWriter live. Verdict READY. Precompiles are native (no bytecode), so preflight and probe now check that a call returns data instead of checking code.
+- **Fork tests.** A local Foundry fork cannot execute Hyperliquid's native precompiles, so the mainnet fork test etches stand-ins at their addresses; USDC, Safe and CoreWriter are the live contracts.
+- **Deploy.** The suite needs about 12M gas, above HyperEVM's 2M small blocks: the deployer must switch to big blocks first.
+- **UI.** Every user action goes through `vault.exec` when a `VaultFactory` is deployed; rules page gains a create-vault step. Elysium branding removed from the brand strip and footer.
+- **Totals.** 121 tests pass, 0 skipped. 11 invariants at 2,000 runs.
+
 ## 2026-11-29: real backends, admin, hedge, portfolio, landing
 
 - **Reads and writes.** `HealthSourceReal` (HyperCore read precompile, L1Read layout) and `OrderSinkReal` (ElysiumCoreWriter, IOC limit orders on the user's own account) now sit behind the permanent `HealthSource` and `OrderSink` routers. `MockCore` is a test and testnet fixture only.

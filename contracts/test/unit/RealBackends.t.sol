@@ -6,9 +6,10 @@ import {HealthSourceReal} from "../../src/real/HealthSourceReal.sol";
 import {OrderSinkReal} from "../../src/real/OrderSinkReal.sol";
 import {PositionData, Order} from "../../src/interfaces/IVexlon.sol";
 import {PositionPc, MarkPc, PerpInfoPc, MarginPc, CoreWriterRecorder} from "../utils/L1ReadFixture.sol";
+import {VaultFactory} from "../../src/real/VexlonVault.sol";
 
 /// HealthSourceReal and OrderSinkReal against precompile stand-ins etched at the L1Read
-/// addresses: unit conversion, liquidation price, order encoding and rounding.
+/// addresses: unit conversion, liquidation price, vault-only orders, encoding and rounding.
 contract RealBackendsTest is Test {
     address constant POS = 0x0000000000000000000000000000000000000800;
     address constant MARK = 0x0000000000000000000000000000000000000806;
@@ -79,13 +80,22 @@ contract RealBackendsTest is Test {
 
     // ------------------------------------------------------------ orders
 
+    /// Backend bound to this test as its router, with a vault for `user`.
+    function _orders() internal returns (CoreWriterRecorder cw, OrderSinkReal os, address v) {
+        cw = new CoreWriterRecorder();
+        os = new OrderSinkReal(INFO);
+        RouterStub r = new RouterStub(address(os));
+        VaultFactory f = new VaultFactory(address(r), address(cw));
+        os.bind(address(this), f);
+        vm.prank(user);
+        v = f.create();
+    }
+
     function test_orderEncodingAndRounding() public {
-        CoreWriterRecorder cw = new CoreWriterRecorder();
-        OrderSinkReal os = new OrderSinkReal(address(cw), INFO);
-        os.bindRouter(address(this));
+        (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
         // sell 0.123456789 BTC, limit 59,412.3456 -> lot 0.00001, 5 sig figs, round up for sells
-        os.submit(Order(user, 0, false, 5_941_234_560_000, 12_345_678, true));
-        assertEq(cw.lastAccount(), user, "acts on the user's own account");
+        os.submit(Order(v, 0, false, 5_941_234_560_000, 12_345_678, true));
+        assertEq(cw.lastAccount(), v, "acts on the user's own vault account");
         bytes memory a = cw.lastAction();
         assertEq(uint8(a[0]), 1, "version");
         assertEq(uint8(a[1]), 0);
@@ -105,7 +115,7 @@ contract RealBackendsTest is Test {
     }
 
     function test_roundingHelpers() public {
-        OrderSinkReal os = new OrderSinkReal(address(1), address(2));
+        OrderSinkReal os = new OrderSinkReal(address(2));
         assertEq(os.roundPrice(5_941_234_560_000, 5, true), 5_941_200_000_000, "buys round down");
         assertEq(os.roundPrice(5_941_234_560_000, 5, false), 5_941_300_000_000, "sells round up");
         assertEq(os.roundPrice(type(uint64).max, 5, true), type(uint64).max, "open exit limit kept");
@@ -114,10 +124,41 @@ contract RealBackendsTest is Test {
     }
 
     function test_dustOrderSkipped() public {
-        CoreWriterRecorder cw = new CoreWriterRecorder();
-        OrderSinkReal os = new OrderSinkReal(address(cw), INFO);
-        os.bindRouter(address(this));
-        os.submit(Order(user, 0, false, 1, 999, true)); // below one lot
+        (CoreWriterRecorder cw, OrderSinkReal os, address v) = _orders();
+        os.submit(Order(v, 0, false, 1, 999, true)); // below one lot
         assertEq(cw.calls(), 0);
+    }
+
+    function test_onlyVaultsReceiveOrders() public {
+        (CoreWriterRecorder cw, OrderSinkReal os,) = _orders();
+        vm.expectRevert(abi.encodeWithSelector(OrderSinkReal.NotVault.selector, user));
+        os.submit(Order(user, 0, false, 1, 12_345_678, true));
+        assertEq(cw.calls(), 0);
+    }
+
+    function test_onlyRouterSubmits() public {
+        (, OrderSinkReal os, address v) = _orders();
+        vm.prank(makeAddr("stranger"));
+        vm.expectRevert(OrderSinkReal.NotRouter.selector);
+        os.submit(Order(v, 0, false, 1, 12_345_678, true));
+    }
+
+    function test_bindIsOneShot() public {
+        (, OrderSinkReal os,) = _orders();
+        vm.expectRevert(OrderSinkReal.AlreadyBound.selector);
+        os.bind(address(this), VaultFactory(address(1)));
+    }
+}
+
+/// Minimal OrderSink router: only `backend()` matters to a vault.
+contract RouterStub {
+    address public backend;
+
+    constructor(address b) {
+        backend = b;
+    }
+
+    function set(address b) external {
+        backend = b;
     }
 }

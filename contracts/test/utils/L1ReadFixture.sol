@@ -65,13 +65,15 @@ contract MarginPc {
     }
 }
 
+/// Stand-in for HyperEVM's CoreWriter: records the caller, whose HyperCore account the
+/// action would run on.
 contract CoreWriterRecorder {
     address public lastAccount;
     bytes public lastAction;
     uint256 public calls;
 
-    function sendRawAction(address account, bytes calldata action) external {
-        lastAccount = account;
+    function sendRawAction(bytes calldata action) external {
+        lastAccount = msg.sender;
         lastAction = action;
         calls++;
     }

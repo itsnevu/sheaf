@@ -3,17 +3,19 @@ pragma solidity 0.8.24;
 
 import {IHealthSource, PositionData} from "../interfaces/IVexlon.sol";
 
-/// Real health backend over HyperCore read precompiles in the L1Read layout (the layout
-/// HyperEVM publishes and the one third-party Elysium shims mirror byte for byte):
+/// Real health backend over HyperEVM's HyperCore read precompiles (L1Read layout, 0x800 range):
 ///   position(address user, uint16 perp)            -> (int64 szi, uint64 entryNtl, int64 isolatedRawUsd, uint32 leverage, bool isIsolated)
 ///   markPx(uint32 perp)                            -> uint64, price with (6 - szDecimals) decimals
 ///   perpAssetInfo(uint32 perp)                     -> (string coin, uint32 marginTableId, uint8 szDecimals, uint8 maxLeverage, bool onlyIsolated)
 ///   accountMarginSummary(uint32 dex, address user) -> (int64 accountValue, uint64 marginUsed, uint64 ntlPos, int64 rawUsd)
 ///
-/// ASSUMPTIONS until Kinetiq publishes the native ABI (see MAINNET_STATUS.md):
-///   1. The native precompile keeps this layout. Addresses are constructor arguments.
-///   2. A native read reverts when its HyperCore data is stale (Kinetiq: "reads fail
-///      visibly stale"), so a successful read is stamped with block.timestamp.
+/// The account read is the user's VexlonVault, which owns the HyperCore position.
+///
+/// ASSUMPTIONS (see MAINNET_STATUS.md):
+///   1. Layout verified live on HyperEVM mainnet (chain 999). Addresses are constructor
+///      arguments.
+///   2. A read returns HyperCore state as of the current EVM block, so a successful read is
+///      stamped with block.timestamp.
 ///   3. Liquidation price is computed, not read. Maintenance margin is 1 / (2 * maxLeverage)
 ///      of notional. In cross margin the other legs' maintenance is approximated with this
 ///      asset's rate, plus a 10% buffer, so the estimate errs toward an earlier trigger.

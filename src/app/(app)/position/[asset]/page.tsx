@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { useAccount, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
+import { useWaitForTransactionReceipt } from "wagmi";
 import { Gate, Notice, RiskBar, Stat } from "@/components/ui";
-import { usePortfolio } from "@/lib/hooks";
+import { usePortfolio, useVexlonAccount, useVexlonWrite } from "@/lib/hooks";
 import { addr, MARKETS, symbolOf, ACT } from "@/lib/config";
 import { slicerAbi } from "@/lib/abi";
 import { healthLabel, isFresh, marginWarning } from "@/lib/risk";
@@ -94,8 +94,8 @@ function Detail({ id }: { id: number }) {
 
 function ExitCard({ id, isLong, hedged }: { id: number; isLong: boolean; hedged: boolean }) {
   const [step, setStep] = useState(2500);
-  const { address } = useAccount();
-  const { writeContract, data: hash, isPending, error } = useWriteContract();
+  const { account: address } = useVexlonAccount();
+  const { send: writeContract, data: hash, isPending, error } = useVexlonWrite();
   const { isLoading } = useWaitForTransactionReceipt({ hash });
   const busy = isPending || isLoading;
   return (

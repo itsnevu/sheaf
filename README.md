@@ -1,35 +1,35 @@
 # Vexlon
 
-A non-custodial risk layer for perp positions on HyperCore. Vexlon watches a position's distance to liquidation and responds in stages under rules the user locks in advance. It never holds anyone's funds.
+A non-custodial risk layer for Hyperliquid perp positions, on HyperEVM. Vexlon watches a position's distance to liquidation and responds in stages under rules the user locks in advance. It never holds anyone's funds.
 
 - You won't rewrite your own rules in a panic: loosening waits a 10 minute cooldown, tightening applies at once.
-- Your funds never leave your account: the contracts hold no margin, and the agent on your HyperCore account is trade-only.
+- Your funds stay yours: margin sits in your own vault, which only your wallet can withdraw from. Vexlon can only send it IOC orders.
 
 Vexlon does not remove liquidation risk and promises no outcome. It is a tool. **Not audited yet.**
 
 ## Mainnet status (probe result)
 
-`contracts/script/probe.sh` checks every mainnet dependency and writes [MAINNET_STATUS.md](MAINNET_STATUS.md). Last run on Elysium mainnet (99901):
+`contracts/script/probe.sh` checks every mainnet dependency and writes [MAINNET_STATUS.md](MAINNET_STATUS.md). Last run on HyperEVM mainnet (999):
 
 | Dependency | Status |
 | --- | --- |
-| USDC `0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65` | live, symbol `USDC`, 6 decimals |
+| USDC `0xb88339CB7199b77E23DB6E890353E22632Ba630f` | live, symbol `USDC`, 6 decimals |
 | Safe 1.3.0 (proxy factory, L2 singleton, fallback handler) | live |
-| Read precompile (position, markPx, perpAssetInfo, accountMarginSummary) | **missing** |
-| ElysiumCoreWriter predeploy | **missing**, address not published |
+| Read precompiles (position, markPx, perpAssetInfo, accountMarginSummary) | live |
+| CoreWriter `0x3333...3333` | live |
 
-**Verdict: blocked.** `DeployMainnet.s.sol` refuses to run until the probe passes. Kinetiq's docs place the read precompile and ElysiumCoreWriter in an ArbOS upgrade about four weeks after the 9 November 2026 mainnet. Nothing is deployed to mainnet, so there are no addresses to list yet; they will be written to `contracts/deployments/elysium-mainnet-99901.json` and copied here by the deploy.
+**Verdict: ready.** Nothing is deployed to mainnet yet. The deploy writes addresses to `contracts/deployments/hyperevm-mainnet-999.json`; copy them here afterwards.
 
 ## Status
 
 | Part | Status |
 | --- | --- |
-| Contracts | 12 contracts, 1,134 nSLOC, build green |
-| Tests | 110 pass, 1 skipped by design (live precompile read, runs once it ships) |
+| Contracts | 14 contracts, about 1,210 nSLOC, build green |
+| Tests | 121 pass, 0 skipped |
 | Invariants | 11, each 2,000 runs x depth 25, with a reachability test proving hedges and unhedges are exercised |
-| Fork tests | Elysium testnet (99801): full flow and every hedge scenario. Elysium mainnet (99901): USDC check, deploy refusal, full deploy path with Safe and timelock |
+| Fork tests | HyperEVM testnet (998): full flow and every hedge scenario. HyperEVM mainnet (999): USDC check, preflight, deploy refusal, full deploy path with Safe, timelock and a vault order through the live CoreWriter |
 | UI | Landing plus app, typecheck, vitest, copy check and build green. Lighthouse mobile: performance 89, accessibility 100 |
-| Mainnet | Blocked on the read precompile and ElysiumCoreWriter (see above) |
+| Mainnet | Ready to deploy; not audited |
 
 More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUILD_LOG.md).
 
@@ -43,7 +43,7 @@ More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUI
   FeeEscrow <-+ (USDC fee balance) <-- charge ---   |
               +-- flatten / unhedge (any state) --->|
                                                     v  the only order path
-                                                 OrderSink (permanent) --> OrderSinkReal --> ElysiumCoreWriter --> user's HyperCore account
+                                                 OrderSink (permanent) --> OrderSinkReal --> user's VexlonVault --> CoreWriter --> vault's HyperCore account
   RiskScore (view): per position, portfolio score, weakest first
   MarketRegistry: whitelist, notional cap, leverage cap
   Admin of everything: VexlonTimelock (48h) owned by a 2-of-3 Safe
@@ -57,7 +57,8 @@ More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUI
 | `HealthSource.sol` | Permanent `IHealthSource`. Refuses data older than 3 seconds |
 | `OrderSink.sol` | Permanent `IOrderSink`. Only the Slicer may call it |
 | `real/HealthSourceReal.sol` | Reads HyperCore positions, mark, asset info and margin from the read precompile; computes liquidation price |
-| `real/OrderSinkReal.sol` | Encodes IOC limit orders for ElysiumCoreWriter on the user's own account |
+| `real/OrderSinkReal.sol` | Accepts only factory vaults; rounds size and price; calls the vault's `placeOrder` |
+| `real/VexlonVault.sol` | `VexlonVault`: the user's own HyperCore account. Owner can do anything; Vexlon can only place IOC orders. `VaultFactory`: one vault per owner |
 | `FeeEscrow.sol` | Prepaid USDC fees, charged only when an action runs, paid to the keeper |
 | `RiskScore.sol` | View only: distance, risk, portfolio score, weakest-first ranking |
 | `MarketRegistry.sol` | Whitelist and caps. Bootstrap once, then admin only; caps only tighten |
@@ -82,10 +83,10 @@ Auto-unhedge closes the hedge leg when distance is back above the hedge threshol
 
 - Vexlon sends IOC limit orders only. No withdraw, transfer or approve exists anywhere in it.
 - Every order is reduce-only, except the slice that opens a hedge leg.
-- Orders land on the user's own HyperCore account through an API agent the user approves. HyperCore enforces that this agent can place and cancel orders but never withdraw or transfer. The user can revoke it with one native HyperCore action.
+- HyperEVM's CoreWriter acts only on its caller's own HyperCore account, so each user trades from their own `VexlonVault`. The vault address is the user everywhere in Vexlon. Its Vexlon lane builds every order itself as an IOC limit order and accepts it only from the current order backend. Only the owner can deposit, withdraw or trade by hand.
 - `OrderSink` only accepts the `Slicer`, bound once at deploy.
 - Keepers hold scopes per user in `Permission` and can be revoked at once.
-- Contracts never hold margin. The only tokens held are fee balances in `FeeEscrow`, withdrawable at any time.
+- Vexlon's shared contracts never hold margin. Margin sits in the user's own vault; the only tokens the shared contracts hold are fee balances in `FeeEscrow`, withdrawable at any time.
 - Admin (timelock, 48h, Safe 2-of-3) can list markets, tighten caps, disable markets, and swap the read or order backend (48h in the timelock plus 48h in the router). It cannot touch rules, permissions, positions or fee balances.
 
 ## Keeper trust
@@ -94,26 +95,21 @@ A keeper is trusted for one thing: showing up. It can trigger slices your locked
 
 **If the keeper dies:** positions stay intact and simply stop being watched. No orders, no fees, the rule stays armed, margin untouched (`test_keeperDead_positionIntact`). You can still flatten, unhedge, trigger any rung yourself without a fee, or appoint another keeper. Anyone can run one: `KEEPER_PRIVATE_KEY=0x... npm run keeper`.
 
-## What to replace when the real ABI ships
+## Using a vault
 
-Kinetiq has not published the precompile addresses or the ElysiumCoreWriter ABI. The real backends are written in full against the best public layout and are tested against stand-ins etched at the candidate addresses. When the ABI ships:
-
-1. Put the addresses in `contracts/config/mainnet.json`.
-2. `HealthSourceReal`: confirm the L1Read layout for `position`, `markPx`, `perpAssetInfo`, `accountMarginSummary`; confirm that a stale native read reverts (otherwise stamp `updatedAt` from the response's HyperCore timestamp); confirm the maintenance margin rule.
-3. `OrderSinkReal`: replace `IElysiumCoreWriter.sendRawAction(account, action)` with the published signature and the account binding (bind once, registrar).
-4. Run `contracts/script/probe.sh`. When it says READY, run `DeployMainnet.s.sol`.
-
-`Slicer`, `Rules`, `Permission`, `FeeEscrow`, `RiskScore`, `MarketRegistry` and the router addresses do not change.
+1. `VaultFactory.create()` from your wallet. The vault's address is deterministic (`predict(owner)`).
+2. Move margin to the vault's address on HyperCore. Positions you want watched must be opened from the vault (`coreAction` with a CoreWriter limit order, or any HyperCore action).
+3. Through `vault.exec`: set and arm rules, deposit fees, grant a keeper, or flatten and unhedge yourself. The app does this for you.
+4. To leave, use `coreAction` to move funds back to your wallet. Nothing in Vexlon can block it.
 
 ## Conservative decisions
 
 | Ambiguity | Decision |
 | --- | --- |
-| USDC address | Taken from Kinetiq's contract addresses page and verified on-chain (symbol, decimals). Deploy fails on a mismatch. |
-| Precompile layout and ElysiumCoreWriter ABI | Not published. Backends implement the public L1Read and CoreWriter layouts, isolated behind routers so a wrong guess costs a 48h swap, not a redeploy. The mainnet deploy refuses until both answer on-chain. |
-| Third-party shims at look-alike addresses | Not used. They are fed by a third-party keeper, not by the chain. |
-| `0x3333...3333` | HyperEVM's CoreWriter, not Elysium's. Not probed. |
-| Admin | Safe 1.3.0 exists on 99901, so a fresh 2-of-3 Safe; it owns a 48h timelock that administers everything. |
+| USDC address | Circle's native USDC on HyperEVM, verified on-chain (symbol, decimals). Deploy fails on a mismatch. |
+| Order path on HyperEVM | CoreWriter only acts on the caller's own account, so each user gets a vault instead of approving an agent. The vault's Vexlon lane can only express an IOC limit order. |
+| Precompile freshness | A read reflects HyperCore state as of the current EVM block; reads are stamped with `block.timestamp`. |
+| Admin | Safe 1.3.0 exists on 999, so a fresh 2-of-3 Safe; it owns a 48h timelock that administers everything. |
 | Which parameter changes wait 48h | All of them, including tightening a market cap and disabling a market, since both can affect users' rules. |
 | Liquidation price | Computed. Cross margin approximates other legs' maintenance with this asset's rate plus 10%, so triggers err early. |
 | Hedge ratio | Max 70%. Hedge blocked, with a clear message, when free margin cannot carry it. |
@@ -121,7 +117,7 @@ Kinetiq has not published the precompile addresses or the ElysiumCoreWriter ABI.
 | Started automated flatten | Runs to zero even if distance improves; a manual flatten ends it. |
 | Daily limit | Counts alert, trim, hedge. Flatten and unhedge are exempt so the exit is never blocked. |
 | Notional cap on rule change | Each rule version has its own trim budget; lowering the cap is loosening and waits the cooldown. |
-| Block space | Elysium blocks are 0.12 s, so pacing is a risk choice (minimum 10 s between slices), not a block-space workaround. |
+| Block space | HyperEVM small blocks are about 1 s and 2M gas; pacing (minimum 10 s between slices) is a risk choice. Deploying needs big blocks. |
 | Funding per day in the UI | From Hyperliquid's public hourly funding, times 24. Shown as an estimate; nothing on-chain depends on it. |
 | Fee recipient | The keeper that executed the action. No treasury. Self-triggered actions carry no fee. |
 
@@ -133,7 +129,7 @@ git clone --depth 1 https://github.com/foundry-rs/forge-std lib/forge-std   # on
 forge build
 forge test                        # everything, invariants at 2,000 runs, fork tests use public RPCs
 FOUNDRY_PROFILE=quick forge test  # invariants at 200 runs
-./script/probe.sh                 # mainnet dependencies -> MAINNET_STATUS.md
+./script/probe.sh                 # HyperEVM mainnet dependencies -> MAINNET_STATUS.md
 
 cd ..
 npm install
@@ -143,18 +139,20 @@ npm test             # vitest
 npm run check:copy   # banned claims, emoji, old name
 ```
 
-### Mainnet deploy (blocked until the probe passes)
+### Mainnet deploy (HyperEVM, needs big blocks)
+
+Switch the deployer address to HyperEVM big blocks first (HyperCore action `evmUserModify` with `usingBigBlocks: true`); the suite needs about 12M gas, above the 2M small-block limit. Run `./script/probe.sh` right before.
 
 ```bash
 cd contracts
 SAFE_OWNERS=0xOwnerA,0xOwnerB,0xOwnerC \
-forge script script/DeployMainnet.s.sol --rpc-url https://rpc.elysium.kinetiq.xyz \
+forge script script/DeployMainnet.s.sol --rpc-url https://rpc.hyperliquid.xyz/evm \
   --private-key $DEPLOY_PRIVATE_KEY --broadcast
 ```
 
 ### Testnet
 
-`deploy-testnet.sh` deploys to 99801 with `MockCore` standing in for HyperCore, because the precompile and ElysiumCoreWriter do not exist there either. The app's `/sim` page only works on testnet.
+`deploy-testnet.sh` deploys to HyperEVM testnet (998) with `MockCore` standing in for HyperCore, so the `/sim` page can move prices and open positions. The app's `/sim` page only works on testnet.
 
 ### Routes
 
@@ -163,10 +161,10 @@ forge script script/DeployMainnet.s.sol --rpc-url https://rpc.elysium.kinetiq.xy
 | `/` | Landing: dot engine, halftone rings, live health demo, ladder, honest limits |
 | `/dashboard` | Portfolio score, exposure, weakest-first positions, fee balance |
 | `/position/[asset]` | Health, distance to liquidation, free margin warning, active rule, hedge leg, flatten and unhedge |
-| `/rules` | Rule form with hedge preview: net exposure after hedge, funding per day, margin block. Agent approval, fees, keeper |
+| `/rules` | Rule form with hedge preview: net exposure after hedge, funding per day, margin block. Vault creation, fees, keeper |
 | `/history` | Actions with time, size, price, distance, trigger and tx hash |
 | `/sim` | Testnet only |
 
 ## Out of scope for v1
 
-Token, governance, vault, pool, LP, auto-entry into new positions, spot, lending, RWA, tax, copy-trading.
+Token, governance, pooled vault, pool, LP, auto-entry into new positions, spot, lending, RWA, tax, copy-trading.

@@ -1,10 +1,10 @@
 "use client";
 
-import { useAccount, useReadContract, useReadContracts } from "wagmi";
+import { useAccount, useReadContract, useReadContracts, useWriteContract } from "wagmi";
 import { useQuery } from "@tanstack/react-query";
-import type { Address } from "viem";
+import { encodeFunctionData, type Abi, type Address } from "viem";
 import { addr, MARKETS } from "./config";
-import { riskScoreAbi, rulesAbi, slicerAbi, feeEscrowAbi } from "./abi";
+import { riskScoreAbi, rulesAbi, slicerAbi, feeEscrowAbi, vaultFactoryAbi, vexlonVaultAbi } from "./abi";
 
 export type PosRisk = {
   asset: number; szi: bigint; markPx: bigint; liqPx: bigint; notional: bigint; distanceBps: bigint;
@@ -30,9 +30,40 @@ export type Track = {
 
 const ZERO = "0x0000000000000000000000000000000000000000" as Address;
 
+/// Who Vexlon sees as "the user": the wallet's VexlonVault, which owns the HyperCore position.
+export function useVexlonAccount() {
+  const { address: owner } = useAccount();
+  const q = useReadContract({
+    address: addr.VaultFactory!,
+    abi: vaultFactoryAbi,
+    functionName: "vaultOf",
+    args: [owner ?? ZERO],
+    query: { enabled: Boolean(owner && addr.VaultFactory) },
+  });
+  const vault = q.data && q.data !== ZERO ? (q.data as Address) : undefined;
+  return { owner, vault, account: vault, needsVault: Boolean(owner && q.isSuccess && !vault), refetch: q.refetch };
+}
+
+type Call = { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[] };
+
+/// Sends a Vexlon call as the user, through the vault's owner-only `exec`, so rules, keeper
+/// grants, fees and the user's own exits all belong to the vault.
+export function useVexlonWrite() {
+  const { vault } = useVexlonAccount();
+  const w = useWriteContract();
+  const send = (c: Call) => {
+    if (!vault) return;
+    const data = encodeFunctionData({ abi: c.abi as Abi, functionName: c.functionName, args: c.args ?? [] } as never);
+    return w.writeContract({ address: vault, abi: vexlonVaultAbi, functionName: "exec", args: [c.address, 0n, data] });
+  };
+  /// Calls that must come from the wallet itself, for example creating the vault.
+  const direct = (c: Call) => w.writeContract(c as never);
+  return { ...w, send, direct };
+}
+
 /// Every market for the connected account: position risk, rule state, slicer track.
 export function usePortfolio() {
-  const { address } = useAccount();
+  const { account: address } = useVexlonAccount();
   const user = (address ?? ZERO) as Address;
   const contracts = MARKETS.flatMap((m) => [
     { address: addr.RiskScore!, abi: riskScoreAbi, functionName: "positionRisk", args: [user, m.id] },
@@ -51,7 +82,7 @@ export function usePortfolio() {
 
 /// Combined score and weakest-first ranking, straight from RiskScore.
 export function useRanking() {
-  const { address } = useAccount();
+  const { account: address } = useVexlonAccount();
   const q = useReadContracts({
     contracts: [
       { address: addr.RiskScore!, abi: riskScoreAbi, functionName: "portfolio", args: [address ?? ZERO] },
@@ -70,7 +101,7 @@ export function useRanking() {
 }
 
 export function useFeeBalance() {
-  const { address } = useAccount();
+  const { account: address } = useVexlonAccount();
   const q = useReadContracts({
     contracts: [
       { address: addr.FeeEscrow!, abi: feeEscrowAbi, functionName: "balanceOf", args: [address ?? ZERO] },

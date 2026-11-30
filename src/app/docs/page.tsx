@@ -50,10 +50,10 @@ export default function Docs() {
           <section id="overview" data-reveal>
             <h2>Overview</h2>
             <p>Liquidation rarely comes out of nowhere. Price walks toward your liquidation price, and the right move is usually small and early: cut a little, hedge a little, and only close everything if it keeps going. The hard part is doing that calmly, on time, at 3 a.m., without talking yourself out of your own plan.</p>
-            <p>Vexlon turns that plan into a rule the chain enforces. You decide the distances at which each action starts and how large and how far apart each step is. You lock the rule. A keeper then triggers one paced step at a time on your own HyperCore account, and only when your rule allows it.</p>
+            <p>Vexlon turns that plan into a rule the chain enforces. You decide the distances at which each action starts and how large and how far apart each step is. You lock the rule. A keeper then triggers one paced step at a time on your own vault, and only when your rule allows it.</p>
             <ul>
               <li><b>You won&apos;t rewrite your own rules in a panic.</b> Tightening applies at once; loosening waits ten minutes.</li>
-              <li><b>Your funds never leave your account.</b> Orders are placed on your own HyperCore account through a trade-only agent that cannot withdraw.</li>
+              <li><b>Your funds stay yours.</b> Your margin sits in your own vault, a HyperCore account only your wallet can withdraw from. Vexlon can only send it IOC orders.</li>
               <li><b>Every action is on-chain.</b> Each one emits the hash of the rule that allowed it.</li>
             </ul>
           </section>
@@ -62,7 +62,7 @@ export default function Docs() {
             <h2>How it works</h2>
             <ol>
               <li><b>Set a rule</b> per market: the distance thresholds for each rung, a tolerance band, step size, delay, daily limit, total trim cap and slippage bound.</li>
-              <li><b>Approve a trade-only agent</b> on your HyperCore account. HyperCore itself enforces that the agent can place and cancel orders but never withdraw or transfer.</li>
+              <li><b>Create your vault</b> and move the margin you want watched into it. HyperEVM contracts can only trade their own HyperCore account, so the vault is where your position lives. Only your wallet can deposit, withdraw or trade by hand.</li>
               <li><b>Fund a small fee balance</b> in USDC and <b>appoint a keeper</b> with the scopes you want.</li>
               <li><b>Arm</b> the rule. From then on, whenever your position is inside a threshold, a keeper may trigger exactly one paced slice. Then it must wait.</li>
             </ol>
@@ -127,10 +127,10 @@ export default function Docs() {
             <ul>
               <li>Vexlon only ever sends IOC limit orders. There is no withdraw, transfer or approve anywhere in it.</li>
               <li>Every order is reduce-only except the slice that opens a hedge leg.</li>
-              <li>Orders land on your own HyperCore account through an agent you approve. HyperCore forbids that agent from withdrawing or transferring, and you can revoke it with one native action.</li>
+              <li>Orders land on your own vault. The vault builds every Vexlon order itself as an IOC limit order and accepts it only from the current order backend; no other HyperCore action can come through that lane.</li>
               <li>Only the Slicer contract can reach the order path, and that binding can never change.</li>
               <li>Keepers hold scopes per user (warn, trim, hedge, unhedge, flatten), optionally with an expiry, and you can revoke them at once.</li>
-              <li>The contracts never hold margin. The only tokens they hold are fee balances.</li>
+              <li>Vexlon&apos;s shared contracts never hold margin. Your margin sits in your own vault; the only tokens the shared contracts hold are fee balances.</li>
               <li>Admin changes (listing markets, tightening caps, swapping the data or order backend) go through a 48 hour timelock owned by a 2-of-3 Safe. Admin cannot touch your rules, permissions, positions or fees.</li>
             </ul>
           </section>
@@ -168,21 +168,20 @@ export default function Docs() {
                 <tr><td>VexlonTimelock</td><td>48 hour queue for every admin call, owned by a Safe.</td></tr>
               </tbody>
             </table>
-            <p>Behind the two permanent addresses sit the HyperCore read precompile and ElysiumCoreWriter. A backend can only be swapped after a public 48 hour delay, so integrations never need to change addresses.</p>
-            <p>Test coverage: 110 tests across unit, scenario and fork tests against Elysium testnet and mainnet, and 11 invariants run 2,000 times each, including that every active hedge has its exit installed and that your own flatten never reverts.</p>
+            <p>Behind the two permanent addresses sit HyperEVM&apos;s HyperCore read precompiles and CoreWriter, reached through your vault. A backend can only be swapped after a public 48 hour delay, so integrations never need to change addresses.</p>
+            <p>Test coverage: 121 tests across unit, scenario and fork tests against HyperEVM mainnet, and 11 invariants run 2,000 times each, including that every active hedge has its exit installed and that your own flatten never reverts.</p>
           </section>
 
           <section id="status" data-reveal>
             <h2>Mainnet status</h2>
-            <p>Vexlon is not deployed on Elysium mainnet yet. USDC and Safe are live there; the HyperCore read precompile and the ElysiumCoreWriter predeploy are expected in an ArbOS upgrade around early December 2026. The mainnet deploy refuses to run until both answer on-chain.</p>
+            <p>Vexlon is not deployed on HyperEVM mainnet yet. Every dependency it needs is live there: USDC, Safe, the HyperCore read precompiles and CoreWriter. The contracts have not been audited.</p>
           </section>
 
           <section id="integrate" data-reveal>
             <h2>Integrating</h2>
-            <p>Any account can use Vexlon, including a protocol contract that holds its own perp position. The flow is the same as for a person:</p>
+            <p>A protocol uses Vexlon the same way a person does: its contract creates a vault with <code>VaultFactory.create()</code>, holds its position there and makes each call below through <code>vault.exec</code>.</p>
             <ol>
-              <li>Call <code>Rules.setRule(asset, rule, rigidity)</code> and <code>Rules.arm(asset)</code> from the account that holds the position.</li>
-              <li>Approve the trade-only agent on that account&apos;s HyperCore side.</li>
+              <li>Call <code>Rules.setRule(asset, rule, rigidity)</code> and <code>Rules.arm(asset)</code> from the vault that holds the position.</li>
               <li>Deposit fees with <code>FeeEscrow.deposit(amount)</code> and grant a keeper with <code>Permission.grant(keeper, scopes, expiry)</code>.</li>
               <li>Read state with <code>RiskScore.positionRisk(account, asset)</code>, <code>RiskScore.portfolio(account)</code> and <code>Slicer.trackOf(account, asset)</code>. Every action emits <code>ActionExecuted</code> with the rule hash.</li>
             </ol>
@@ -192,7 +191,7 @@ export default function Docs() {
           <section id="faq" data-reveal>
             <h2>FAQ</h2>
             <h3>Can Vexlon take my funds?</h3>
-            <p>No path in Vexlon moves funds. The agent is trade-only by HyperCore&apos;s own enforcement, and the contracts only hold your prepaid fee balance, which you can withdraw at any time.</p>
+            <p>No path in Vexlon moves funds. Your vault accepts only IOC orders from Vexlon, and only your wallet can withdraw from it. The shared contracts only hold your prepaid fee balance, which you can withdraw at any time.</p>
             <h3>What if I want out right now?</h3>
             <p>Use Flatten on the position page. It works in any state, has no cooldown and needs no fee balance.</p>
             <h3>Why can&apos;t I loosen my rule immediately?</h3>

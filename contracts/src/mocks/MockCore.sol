@@ -3,7 +3,7 @@ pragma solidity 0.8.24;
 
 import {IOrderSink, IHealthSource, PositionData, Order} from "../interfaces/IVexlon.sol";
 
-/// Simulated perp core, used until the Elysium read precompile and ElysiumCoreWriter are live.
+/// Simulated perp core for tests and the testnet sim. Never on the mainnet path.
 /// It is the order backend and the health backend in one, and enforces trade-only agent approval: an approved
 /// agent can place orders for an account, nothing else. There is no way for an agent to move
 /// margin. Margin here is simulated bookkeeping, not tokens.

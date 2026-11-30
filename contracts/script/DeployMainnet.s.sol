@@ -7,6 +7,7 @@ import {VexlonDeploy, Suite} from "./VexlonDeploy.sol";
 import {VexlonTimelock} from "../src/VexlonTimelock.sol";
 import {HealthSourceReal} from "../src/real/HealthSourceReal.sol";
 import {OrderSinkReal} from "../src/real/OrderSinkReal.sol";
+import {VaultFactory} from "../src/real/VexlonVault.sol";
 import {IERC20} from "../src/interfaces/IVexlon.sol";
 
 interface ISafeProxyFactory {
@@ -33,12 +34,14 @@ interface IERC20Meta {
     function decimals() external view returns (uint8);
 }
 
-/// Mainnet deploy. No mock anywhere: routers point straight at the real backends.
-/// Refuses to run unless every dependency the probe checks is live. Admin of every contract
-/// is a VexlonTimelock (48h) owned by a fresh 2-of-3 Safe.
+/// HyperEVM mainnet (999) deploy. No mock anywhere: routers point straight at the real
+/// backends, and orders reach HyperCore through each user's VexlonVault. Refuses to run unless
+/// every dependency the probe checks is live. Admin of every contract is a VexlonTimelock (48h)
+/// owned by a fresh 2-of-3 Safe.
 ///
+/// The deployer must be on HyperEVM big blocks first: Slicer does not fit a 2M gas small block.
 ///   SAFE_OWNERS=0xA,0xB,0xC forge script script/DeployMainnet.s.sol \
-///     --rpc-url https://rpc.elysium.kinetiq.xyz --private-key $DEPLOY_PRIVATE_KEY --broadcast
+///     --rpc-url https://rpc.hyperliquid.xyz/evm --private-key $DEPLOY_PRIVATE_KEY --broadcast
 contract DeployMainnet is Script {
     struct Cfg {
         address usdc;
@@ -57,6 +60,7 @@ contract DeployMainnet is Script {
         VexlonTimelock timelock;
         HealthSourceReal healthBackend;
         OrderSinkReal orderBackend;
+        VaultFactory vaults;
         Suite suite;
     }
 
@@ -75,12 +79,12 @@ contract DeployMainnet is Script {
         c.markPxPc = vm.parseJsonAddress(json, ".readPrecompile.markPx");
         c.perpInfoPc = vm.parseJsonAddress(json, ".readPrecompile.perpAssetInfo");
         c.marginPc = vm.parseJsonAddress(json, ".readPrecompile.accountMarginSummary");
-        c.coreWriter = vm.parseJsonAddress(json, ".elysiumCoreWriter.address");
+        c.coreWriter = vm.parseJsonAddress(json, ".coreWriter");
     }
 
     /// Same checks as script/probe.sh, enforced on-chain inside the deploy.
     function preflight(Cfg memory c) public view {
-        if (block.chainid != 99901) revert WrongChain(block.chainid);
+        if (block.chainid != 999) revert WrongChain(block.chainid);
         IERC20Meta u = IERC20Meta(c.usdc);
         string memory sym = u.symbol();
         uint8 dec = u.decimals();
@@ -92,16 +96,16 @@ contract DeployMainnet is Script {
         _liveRead("markPx", c.markPxPc, abi.encode(uint32(0)));
         _liveRead("perpAssetInfo", c.perpInfoPc, abi.encode(uint32(0)));
         _liveRead("accountMarginSummary", c.marginPc, abi.encode(uint32(0), address(1)));
-        if (c.coreWriter == address(0)) revert NotLive("ElysiumCoreWriter", address(0));
-        _live("ElysiumCoreWriter", c.coreWriter);
+        _live("CoreWriter", c.coreWriter);
     }
 
     function _live(string memory what, address a) internal view {
         if (a.code.length == 0) revert NotLive(what, a);
     }
 
+    /// HyperCore read precompiles are native: no bytecode, so only a call that returns data
+    /// proves one is live.
     function _liveRead(string memory what, address a, bytes memory input) internal view {
-        _live(what, a);
         (bool ok, bytes memory out) = a.staticcall(input);
         if (!ok || out.length == 0) revert NotLive(what, a);
     }
@@ -117,9 +121,10 @@ contract DeployMainnet is Script {
         o.safe = ISafeProxyFactory(c.safeFactory).createProxyWithNonce(c.safeSingleton, init, uint256(keccak256("vexlon")));
         o.timelock = new VexlonTimelock(o.safe);
         o.healthBackend = new HealthSourceReal(c.positionPc, c.markPxPc, c.perpInfoPc, c.marginPc);
-        o.orderBackend = new OrderSinkReal(c.coreWriter, c.perpInfoPc);
+        o.orderBackend = new OrderSinkReal(c.perpInfoPc);
         o.suite = VexlonDeploy.deploy(address(o.timelock), IERC20(c.usdc), address(o.healthBackend), address(o.orderBackend));
-        o.orderBackend.bindRouter(address(o.suite.sink));
+        o.vaults = new VaultFactory(address(o.suite.sink), c.coreWriter);
+        o.orderBackend.bind(address(o.suite.sink), o.vaults);
         VexlonDeploy.listDefaultMarkets(o.suite.markets);
     }
 
@@ -137,6 +142,7 @@ contract DeployMainnet is Script {
         vm.serializeAddress(k, "USDC", c.usdc);
         vm.serializeAddress(k, "HealthSourceReal", address(o.healthBackend));
         vm.serializeAddress(k, "OrderSinkReal", address(o.orderBackend));
+        vm.serializeAddress(k, "VaultFactory", address(o.vaults));
         vm.serializeAddress(k, "MarketRegistry", address(o.suite.markets));
         vm.serializeAddress(k, "Rules", address(o.suite.rules));
         vm.serializeAddress(k, "Permission", address(o.suite.perms));
@@ -146,7 +152,7 @@ contract DeployMainnet is Script {
         vm.serializeAddress(k, "RiskScore", address(o.suite.risk));
         string memory json = vm.serializeAddress(k, "Slicer", address(o.suite.slicer));
         if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) {
-            vm.writeJson(json, "deployments/elysium-mainnet-99901.json");
+            vm.writeJson(json, "deployments/hyperevm-mainnet-999.json");
         }
         console2.log(json);
     }

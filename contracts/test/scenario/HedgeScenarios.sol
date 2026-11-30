@@ -6,7 +6,7 @@ import {Slicer} from "../../src/Slicer.sol";
 import {Rules} from "../../src/Rules.sol";
 import {Rule, Rigidity, Act} from "../../src/interfaces/IVexlon.sol";
 
-/// Hedge and auto-unhedge scenarios. Run locally (HedgeLocalTest) and on a fork of Elysium
+/// Hedge and auto-unhedge scenarios. Run locally (HedgeLocalTest) and on a fork of HyperEVM testnet
 /// testnet (HedgeForkTest in test/fork).
 abstract contract HedgeScenarios is Base {
     /// 1 BTC long at 60k with 10k margin (liq ~51,282). Hedge leg: SOL short.

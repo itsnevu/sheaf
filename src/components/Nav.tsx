@@ -11,7 +11,6 @@ const LINKS = [
   ["/position/0", "Position"],
   ["/rules", "Rules"],
   ["/history", "History"],
-  ["/sim", "Testnet sim"],
 ] as const;
 
 export function Nav() {

@@ -2,20 +2,16 @@
 pragma solidity 0.8.24;
 
 import {IOrderSink, Order} from "../interfaces/IVexlon.sol";
+import {VexlonVault, VaultFactory} from "./VexlonVault.sol";
 
-/// ElysiumCoreWriter as documented by Kinetiq: a contract binds a HyperCore trading account
-/// once, names a registrar, and emits order intents; the keeper lane signs each intent as the
-/// account's trade-only API agent. HyperCore itself forbids that agent from withdrawing.
+/// Real order backend on HyperEVM. Only the OrderSink router may call it.
 ///
-/// ASSUMED interface until the ABI is published (see MAINNET_STATUS.md). The action payload
-/// uses HyperCore's published CoreWriter limit-order layout:
+/// HyperEVM's CoreWriter acts only on its caller's own HyperCore account, so every order goes
+/// to the user's VexlonVault, which builds the CoreWriter limit-order action itself:
 ///   bytes1(0x01) version | bytes3(0x000001) action id | abi.encode(asset, isBuy, limitPx, sz,
 ///   reduceOnly, tif, cloid), with limitPx and sz as 1e8 * human value, tif 3 = IOC.
-interface IElysiumCoreWriter {
-    function sendRawAction(address account, bytes calldata action) external;
-}
-
-/// Real order backend. Only the OrderSink router may call it.
+/// This contract only checks the account is a vault and rounds size and price to the market's
+/// lot and tick.
 contract OrderSinkReal is IOrderSink {
     struct PerpInfo {
         string coin;
@@ -25,49 +21,41 @@ contract OrderSinkReal is IOrderSink {
         bool onlyIsolated;
     }
 
-    uint8 public constant TIF_IOC = 3;
-    uint24 public constant ACTION_LIMIT_ORDER = 1;
-
     address public immutable deployer;
-    address public router;
-    IElysiumCoreWriter public immutable coreWriter;
     address public immutable perpInfoPc;
+    address public router;
+    VaultFactory public factory;
     uint128 public nonce;
 
     error NotRouter();
+    error NotVault(address account);
     error PrecompileFailed();
     error AlreadyBound();
 
-    constructor(address coreWriter_, address perpInfo_) {
+    constructor(address perpInfo_) {
         deployer = msg.sender;
-        coreWriter = IElysiumCoreWriter(coreWriter_);
         perpInfoPc = perpInfo_;
     }
 
-    /// One-shot: the deployer binds the OrderSink router this backend serves.
-    function bindRouter(address router_) external {
-        if (msg.sender != deployer || router != address(0) || router_ == address(0)) revert AlreadyBound();
+    /// One-shot: the deployer binds the OrderSink router this backend serves and the factory
+    /// whose vaults it may send orders to.
+    function bind(address router_, VaultFactory factory_) external {
+        if (msg.sender != deployer || router != address(0) || router_ == address(0) || address(factory_) == address(0)) {
+            revert AlreadyBound();
+        }
         router = router_;
+        factory = factory_;
     }
 
     function submit(Order calldata o) external override {
         if (msg.sender != router || router == address(0)) revert NotRouter();
+        if (!factory.isVault(o.account)) revert NotVault(o.account);
         uint8 szd = _szDecimals(o.asset);
         uint64 sz = roundSize(o.sz, szd);
         if (sz == 0) return; // below the market's lot size: nothing to send
         uint64 px = roundPrice(o.limitPx, szd, o.isBuy);
         nonce += 1;
-        coreWriter.sendRawAction(o.account, encode(o.asset, o.isBuy, px, sz, o.reduceOnly, nonce));
-    }
-
-    function encode(uint32 asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid)
-        public
-        pure
-        returns (bytes memory)
-    {
-        return abi.encodePacked(
-            uint8(1), ACTION_LIMIT_ORDER, abi.encode(asset, isBuy, limitPx, sz, reduceOnly, TIF_IOC, cloid)
-        );
+        VexlonVault(payable(o.account)).placeOrder(o.asset, o.isBuy, px, sz, o.reduceOnly, nonce);
     }
 
     /// Size in 1e8 units rounded down to the market's lot (szDecimals).

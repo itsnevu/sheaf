@@ -1,6 +1,6 @@
 # Vexlon audit scope
 
-Repository branch `vexlon`, directory `contracts/`. Solidity 0.8.24, via-IR, Foundry. 12 contracts, 1,134 nSLOC.
+Repository branch `vexlon`, directory `contracts/`. Solidity 0.8.24, via-IR, Foundry. 14 contracts, about 1,210 nSLOC. Target chain: HyperEVM mainnet (999).
 
 **Not audited yet.**
 
@@ -11,7 +11,8 @@ Repository branch `vexlon`, directory `contracts/`. Solidity 0.8.24, via-IR, Fou
 | `RiskScore.sol` | 89 | View only: distance to liquidation, risk, portfolio score, weakest-first ranking |
 | `MarketRegistry.sol` | 87 | Market whitelist and caps; bootstrap then sealed; tighten-only |
 | `real/HealthSourceReal.sol` | 86 | Reads HyperCore positions from the read precompile (L1Read layout), computes liquidation price |
-| `real/OrderSinkReal.sol` | 72 | Encodes IOC limit orders for ElysiumCoreWriter on the user's own account |
+| `real/VexlonVault.sol` | ~85 | `VexlonVault`: the user's own HyperCore account; owner lane for everything, Vexlon lane for IOC orders only. `VaultFactory`: one vault per owner |
+| `real/OrderSinkReal.sol` | ~62 | Checks the account is a factory vault, rounds size and price, calls the vault's `placeOrder` |
 | `lib/BackendRouter.sol` | 60 | Permanent address, backend swappable after 48h |
 | `FeeEscrow.sol` | 60 | Prepaid USDC fees, charged only on executed actions, paid to the keeper |
 | `VexlonTimelock.sol` | 50 | 48h queue for every admin call, owned by a 2-of-3 Safe |
@@ -27,7 +28,7 @@ Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainne
 
 **Does.** Executes at most one slice per call for a user and market: `alert`, `trim`, `hedge`, `autoFlatten`, `portfolioTrim`, `unhedge`, and the user's own `flatten`. Enforces trigger (distance <= threshold, hysteresis band), pacing (delay, daily steps), notional budget per rule version, hedge ratio, margin check, freshness (via `HealthSource.readFresh`) and fees.
 
-**Trust and permissions.** Callers: the user, or an agent with the matching scope in `Permission`. Every order is reduce-only except the hedge-opening slice. The hedge leg's deadline and recover level are written in the same step that opens it.
+**Trust and permissions.** Callers: the user (on mainnet, the user's vault via `exec`), or an agent with the matching scope in `Permission`. Every order is reduce-only except the hedge-opening slice. The hedge leg's deadline and recover level are written in the same step that opens it.
 
 **Look at.** Hysteresis latch and `flattenBase` state; the trim budget reset on rule version change; hedge accounting (`hedgeSzi` vs. fills that may be partial); `unhedge` by the user in any state; the `try` reads in `flatten`/`unhedge`; rounding in slice sizes; fee charging order (before the order is sent, whole call reverts on an empty balance).
 
@@ -51,13 +52,19 @@ Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainne
 
 **Does.** `staticcall`s the read precompile for position, mark price, asset info and account margin summary; converts to 1e8 size/price and 1e6 USD; computes liquidation price (cross: other legs' maintenance approximated with this asset's rate plus 10%, so the estimate errs early; isolated: from isolated raw USD).
 
-**Assumptions to verify when Kinetiq publishes the ABI.** Layout identical to HyperEVM L1Read; addresses; a native read reverts when stale (so `updatedAt = block.timestamp`); maintenance = 1 / (2 x max leverage).
+**Assumptions to verify.** Layout matches HyperEVM L1Read (verified live on 999 for all four reads); a read reflects HyperCore state as of the current EVM block (so `updatedAt = block.timestamp`); maintenance = 1 / (2 x max leverage).
 
 ## OrderSinkReal
 
-**Does.** Router-only. Rounds size down to the lot, price to 5 significant figures toward the passive side, encodes version 1 / action 1 (limit order), TIF IOC, incrementing cloid, and calls `sendRawAction(account, action)`.
+**Does.** Router-only. Refuses any account that is not a `VaultFactory` vault. Rounds size down to the lot, price to 5 significant figures toward the passive side, increments the cloid and calls the vault's `placeOrder`. Router and factory are bound once by the deployer.
 
-**Assumption to verify.** The `ElysiumCoreWriter` signature and how it binds to the user's HyperCore account. Kinetiq's docs describe bind-once plus a registrar; the exact ABI is not published.
+## VexlonVault, VaultFactory
+
+**Why.** HyperEVM's CoreWriter (`0x3333...3333`) acts only on its caller's own HyperCore account, so a contract cannot trade a wallet's account. Each user's position lives in their own vault, and the vault address is the user everywhere in Vexlon (rules, grants, fees, health reads).
+
+**Does.** Owner lane: `exec` (any call) and `coreAction` (any raw HyperCore action), owner only. Vexlon lane: `placeOrder`, callable only by `sink.backend()`, builds version 1 / action 1 (limit order) with TIF IOC itself, so no other action id can pass. Factory: one vault per owner via CREATE2, `isVault` registry.
+
+**Look at.** That the Vexlon lane cannot express anything but an IOC limit order; that `exec` cannot be reached by anyone but the owner; that a backend swap moves the trusted caller only after the router's 48h; that the owner's own `flatten` through `exec` behaves exactly like a wallet's.
 
 ## BackendRouter, HealthSource, OrderSink
 
@@ -88,7 +95,7 @@ Out of scope: `src/mocks/*` (test fixtures and testnet only, never on the mainne
 3. Fee balances >= 0 and the escrow is fully backed
 4. The user's flatten never reverts, in any state
 5. OrderSink only reachable through the Slicer
-6. No Vexlon contract ever holds margin or a position
+6. No shared Vexlon contract ever holds margin or a position (a user's own vault does, by design)
 7. Every active hedge has an auto-unhedge installed
 8. Hedge ratio <= 70%
 9. The user's unhedge never reverts while a hedge exists
@@ -104,12 +111,12 @@ A keeper is trusted only to show up. It can trigger slices the user's locked rul
 ## Permission limits
 
 - Orders only: IOC limit orders. No withdraw, transfer or approve exists anywhere in Vexlon.
-- HyperCore itself enforces that the user's API agent cannot withdraw.
+- The vault's Vexlon lane accepts only IOC limit orders from the current order backend. Only the vault owner can withdraw or transfer.
 - Admin (timelock, 48h, Safe 2-of-3) can list markets, tighten caps, disable markets, swap backends. It cannot touch rules, permissions, positions or fee balances.
 
 ## Deliberately not done
 
-- No token, governance, vault, pool, LP, or developer capital
+- No token, governance, pooled vault, pool, LP, or developer capital (each user's `VexlonVault` holds only that user's own funds)
 - No auto-entry into new positions; hedge is the only order that is not reduce-only
 - No spot, lending, RWA, copy-trading
 - No upgradeable proxies: contracts are immutable; only the two backends behind routers can change, after 48h + 48h

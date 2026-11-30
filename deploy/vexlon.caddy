@@ -1,0 +1,25 @@
+# Vexlon on the shared VPS: one Next app (pm2 user vexlon, 127.0.0.1:3300).
+# Installed by deploy/deploy.sh to /etc/caddy/sites/vexlon.caddy, validated, then `caddy reload`
+# (never restart, so the other sites on this Caddy keep running).
+
+(vexlon_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+		-X-Powered-By
+		defer
+	}
+}
+
+vexlon.xyz {
+	encode zstd gzip
+	import vexlon_headers
+	reverse_proxy 127.0.0.1:3300
+}
+
+www.vexlon.xyz {
+	redir https://vexlon.xyz{uri} permanent
+}
