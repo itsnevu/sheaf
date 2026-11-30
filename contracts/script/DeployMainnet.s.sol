@@ -82,7 +82,10 @@ contract DeployMainnet is Script {
         c.coreWriter = vm.parseJsonAddress(json, ".coreWriter");
     }
 
-    /// Same checks as script/probe.sh, enforced on-chain inside the deploy.
+    /// Checks everything that has bytecode. The HyperCore read precompiles are native to
+    /// Hyperliquid nodes: forge simulates a script locally before broadcasting and cannot run
+    /// them, so they are checked over RPC by script/probe.sh, which deploy-mainnet.sh runs
+    /// first and requires to say READY.
     function preflight(Cfg memory c) public view {
         if (block.chainid != 999) revert WrongChain(block.chainid);
         IERC20Meta u = IERC20Meta(c.usdc);
@@ -92,10 +95,6 @@ contract DeployMainnet is Script {
         _live("safe factory", c.safeFactory);
         _live("safe singleton", c.safeSingleton);
         _live("safe fallback", c.safeFallback);
-        _liveRead("position", c.positionPc, abi.encode(address(1), uint16(0)));
-        _liveRead("markPx", c.markPxPc, abi.encode(uint32(0)));
-        _liveRead("perpAssetInfo", c.perpInfoPc, abi.encode(uint32(0)));
-        _liveRead("accountMarginSummary", c.marginPc, abi.encode(uint32(0), address(1)));
         _live("CoreWriter", c.coreWriter);
     }
 
@@ -103,16 +102,12 @@ contract DeployMainnet is Script {
         if (a.code.length == 0) revert NotLive(what, a);
     }
 
-    /// HyperCore read precompiles are native: no bytecode, so only a call that returns data
-    /// proves one is live.
-    function _liveRead(string memory what, address a, bytes memory input) internal view {
-        (bool ok, bytes memory out) = a.staticcall(input);
-        if (!ok || out.length == 0) revert NotLive(what, a);
-    }
-
     function deployWith(Cfg memory c, address[] memory owners) public returns (Out memory o) {
         preflight(c);
-        if (owners.length != 3 || owners[0] == owners[1] || owners[1] == owners[2] || owners[0] == owners[2]) {
+        if (
+            owners.length != 3 || owners[0] == address(0) || owners[1] == address(0) || owners[2] == address(0)
+                || owners[0] == owners[1] || owners[1] == owners[2] || owners[0] == owners[2]
+        ) {
             revert BadOwners();
         }
         bytes memory init = abi.encodeCall(
@@ -137,6 +132,7 @@ contract DeployMainnet is Script {
 
         string memory k = "m";
         vm.serializeUint(k, "chainId", block.chainid);
+        vm.serializeUint(k, "startBlock", block.number); // the keeper scans events from here
         vm.serializeAddress(k, "Safe", o.safe);
         vm.serializeAddress(k, "VexlonTimelock", address(o.timelock));
         vm.serializeAddress(k, "USDC", c.usdc);

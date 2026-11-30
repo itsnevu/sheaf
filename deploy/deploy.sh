@@ -3,7 +3,7 @@
 #   deploy/deploy.sh
 # Packs the working tree (web app only: no contracts/, lancefield/ or video/), uploads it to
 # /opt/vexlon/builds/<id>, builds it there as user `vexlon`, switches /opt/vexlon/current,
-# reloads pm2 (vexlon-web on 127.0.0.1:3300) and installs deploy/vexlon.caddy with a caddy reload.
+# reloads pm2 (vexlon-web on 127.0.0.1:3300), restarts the keeper when /opt/vexlon/shared/keeper.env exists, and installs deploy/vexlon.caddy with a caddy reload.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HOST=${VPS:-vps}
@@ -35,6 +35,11 @@ chown -h vexlon:vexlon /opt/vexlon/current
 # restart from the new build's real path (a reload would keep the old cwd)
 su - vexlon -c "pm2 delete vexlon-web >/dev/null 2>&1 || true; cd $B \
   && pm2 start node_modules/next/dist/bin/next --name vexlon-web -- start -p 3300 -H 127.0.0.1 && pm2 save"
+# keeper: only when its key is on the server and the contracts are deployed
+if [ -f /opt/vexlon/shared/keeper.env ] && grep -q '"Slicer"' "$B/src/lib/deployment.json"; then
+  su - vexlon -c "pm2 delete vexlon-keeper >/dev/null 2>&1 || true; cd $B \
+    && pm2 start scripts/keeper.mjs --name vexlon-keeper --node-args='--env-file=/opt/vexlon/shared/keeper.env' && pm2 save"
+fi
 [ -f /etc/systemd/system/pm2-vexlon.service ] || pm2 startup systemd -u vexlon --hp /home/vexlon >/dev/null
 
 install -m 644 /tmp/vexlon.caddy /etc/caddy/sites/vexlon.caddy

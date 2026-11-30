@@ -16,7 +16,7 @@ const files = [];
 const walk = (p) => {
   if (statSync(p).isDirectory()) {
     for (const f of readdirSync(p)) if (!["node_modules", "out", "cache", "lib"].includes(f)) walk(join(p, f));
-  } else if (/\.(tsx?|mjs|sol|md|css|json)$/.test(p) && !p.endsWith("abi.ts")) files.push(p);
+  } else if (/\.(tsx?|mjs|sol|md|css|json)$/.test(p) && !p.endsWith("abi.ts") && !p.endsWith("keeper-abi.json")) files.push(p);
 };
 roots.forEach(walk);
 

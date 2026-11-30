@@ -54,8 +54,8 @@ contract HyperEVMMainnetForkTest is Test {
     }
 
     function test_deployRefusesWhenADependencyIsMissing() public {
-        cfg.markPxPc = address(0x1234); // no code there
-        vm.expectRevert(abi.encodeWithSelector(DeployMainnet.NotLive.selector, "markPx", address(0x1234)));
+        cfg.coreWriter = address(0x1234); // no code there
+        vm.expectRevert(abi.encodeWithSelector(DeployMainnet.NotLive.selector, "CoreWriter", address(0x1234)));
         script.deployWith(cfg, _owners());
     }
 

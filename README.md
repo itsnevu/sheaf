@@ -141,20 +141,22 @@ npm test             # vitest
 npm run check:copy   # banned claims, emoji, old name
 ```
 
-### Mainnet deploy (HyperEVM, needs big blocks)
+### Mainnet deploy (HyperEVM)
 
-Switch the deployer address to HyperEVM big blocks first (HyperCore action `evmUserModify` with `usingBigBlocks: true`); the suite needs about 12M gas, above the 2M small-block limit. Run `./script/probe.sh` right before.
+Fill `contracts/.env.deploy.local` (gitignored):
+
+| Variable | What it needs |
+| --- | --- |
+| `DEPLOY_PRIVATE_KEY` | At least 0.03 HYPE on HyperEVM, and a HyperCore user (send it about 2 USDC on HyperCore once): the deploy switches it to big blocks |
+| `SAFE_OWNERS` | Three different addresses, comma separated. They form the 2-of-3 Safe that owns the 48h timelock |
+| `KEEPER_PRIVATE_KEY` | Optional. A different key with at least 0.05 HYPE; the keeper then runs on the VPS |
 
 ```bash
-cd contracts
-SAFE_OWNERS=0xOwnerA,0xOwnerB,0xOwnerC \
-forge script script/DeployMainnet.s.sol --rpc-url https://rpc.hyperliquid.xyz/evm \
-  --private-key $DEPLOY_PRIVATE_KEY --broadcast
+contracts/deploy-mainnet.sh --check   # every check plus a full simulation against live mainnet; sends nothing
+contracts/deploy-mainnet.sh           # asks you to type DEPLOY, then deploys (about 25 minutes)
 ```
 
-### Testnet
-
-`deploy-testnet.sh` deploys to HyperEVM testnet (998) with `MockCore` standing in for HyperCore, so the `/sim` page can move prices and open positions. The app's `/sim` page only works on testnet.
+The script checks the chain, balances, owners and HyperCore registration, runs `probe.sh`, simulates the whole deploy, switches the deployer to big blocks (`scripts/big-blocks.mjs`, Slicer needs 5.4M gas), broadcasts one transaction per big block, switches big blocks off, verifies every contract and binding on-chain, syncs the ABIs, redeploys the web app and starts the keeper. Then commit `contracts/deployments/hyperevm-mainnet-999.json` and `src/lib/deployment.json`.
 
 ### Routes
 

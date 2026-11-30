@@ -10,6 +10,10 @@ for (const n of names) {
 }
 writeFileSync("src/lib/abi.ts", out);
 
+// The keeper runs on the server without contracts/out, so it gets the two ABIs it needs here.
+const pick = (n) => JSON.parse(readFileSync(`contracts/out/${n}.sol/${n}.json`, "utf8")).abi;
+writeFileSync("scripts/keeper-abi.json", JSON.stringify({ Slicer: pick("Slicer"), Rules: pick("Rules") }) + "\n");
+
 const dep = "contracts/deployments/hyperevm-mainnet-999.json";
 writeFileSync("src/lib/deployment.json", existsSync(dep) ? readFileSync(dep, "utf8") : "{}\n");
 console.log("abi + deployment synced");
