@@ -18,19 +18,19 @@ Vexlon does not remove liquidation risk and promises no outcome. It is a tool. *
 | Read precompiles (position, markPx, perpAssetInfo, accountMarginSummary) | live |
 | CoreWriter `0x3333...3333` | live |
 
-**Deployed** on HyperEVM mainnet (999), start block 52641896. Admin: 2-of-3 Safe `0x8A93f8b671F3d29A97D3d7811278b47960860DFe` behind the 48h timelock `0x7F9F78A40b1EaF762d9f7370f08d3Cf355214aC8`.
+**Deployed** on HyperEVM mainnet (999), start block 52676947. Admin: 2-of-3 Safe `0x8A93f8b671F3d29A97D3d7811278b47960860DFe` behind the 48h timelock `0x7a1F33102e9e73FE13C4bd427783Ad6d42558De0`.
 
 | Contract | Address |
 | --- | --- |
-| Slicer | `0xcE49C44D753F34a4CF8646b67Be11432c44AE773` |
-| Rules | `0x5523A64DEAF5F2c3443E6f7Dc15423172e55008C` |
-| Permission | `0x7a0E95d5070d01244E5Bb8e1eca68318b5347477` |
-| HealthSource | `0x94C147ce478FF28bC3547C727E18E3Fa766Eb851` |
-| OrderSink | `0x350C066bA6571C2c0d2f827D0E8d07aca9C92Ff3` |
-| VaultFactory | `0xA1F8AD3de4F0483592efE98e3187bC52b734dd46` |
-| FeeEscrow | `0x485D792F6949f698D046007eb8A8Cb8C4635EFbA` |
-| RiskScore | `0x3B066bd06eBbfCcA4984cDdb424b3A0Eeef46676` |
-| MarketRegistry | `0x85b8e3de4D4abb88ee7d80a21Dca4921ea6150C1` |
+| Slicer | `0x33a7737cc2B4513e391974B384C10c48d99E7C7c` |
+| Rules | `0x5b9d920e749978112d77417bc310e56D61B396E7` |
+| Permission | `0x395537d47834b22c91040ee6a7B5dBEAA10D2762` |
+| HealthSource | `0xFF586d698a002808ca3a1B19dAfE900422b44559` |
+| OrderSink | `0x602341d040c7E1947F4637396DFC9C8e0d919548` |
+| VaultFactory | `0x3a5Cf6BE4c02EE3374938C8A66b71F389d265D35` |
+| FeeEscrow | `0x966b9c6a09807C511702613b1dE111460AAb863a` |
+| RiskScore | `0xC9f0B0109429f7cFD7BEdDd1EDC9A5990762CD09` |
+| MarketRegistry | `0x6B316da64F027e7f6b4820285BF143B74575663e` |
 
 Full list: `contracts/deployments/hyperevm-mainnet-999.json`.
 
@@ -43,7 +43,7 @@ Full list: `contracts/deployments/hyperevm-mainnet-999.json`.
 | Invariants | 11, each 2,000 runs x depth 25, with a reachability test proving hedges and unhedges are exercised |
 | Fork tests | HyperEVM testnet (998): full flow and every hedge scenario. HyperEVM mainnet (999): USDC check, preflight, deploy refusal, full deploy path with Safe, timelock and a vault order through the live CoreWriter |
 | UI | Landing plus app, typecheck, vitest, copy check and build green. Lighthouse mobile: performance 89, accessibility 100 |
-| Mainnet | Deployed on HyperEVM mainnet (999); not audited. The review fixes of 2026-12-01 (Slicer alert pacing and hedge tracking, HealthSourceReal buffer) are in this repo but not yet on mainnet |
+| Mainnet | Deployed on HyperEVM mainnet (999); not audited. |
 
 More: [AUDIT_SCOPE.md](AUDIT_SCOPE.md), [GRANT.md](GRANT.md), [BUILD_LOG.md](BUILD_LOG.md).
 

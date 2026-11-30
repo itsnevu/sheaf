@@ -184,7 +184,7 @@ Out of scope for v1: token, governance, pooled vault, LP, auto-entry into new po
 
 ## 14. Deployment
 
-Vexlon is deployed on HyperEVM mainnet (chain 999); the Slicer is at `0xcE49C44D753F34a4CF8646b67Be11432c44AE773` and the VaultFactory at `0xA1F8AD3de4F0483592efE98e3187bC52b734dd46`. It depends on Circle's native USDC, Safe 1.3.0, the HyperCore read precompiles and CoreWriter, all verified live by `contracts/script/probe.sh`. Deployed addresses are recorded in `contracts/deployments/hyperevm-mainnet-999.json`. There is no testnet deployment.
+Vexlon is deployed on HyperEVM mainnet (chain 999); the Slicer is at `0x33a7737cc2B4513e391974B384C10c48d99E7C7c` and the VaultFactory at `0x3a5Cf6BE4c02EE3374938C8A66b71F389d265D35`. It depends on Circle's native USDC, Safe 1.3.0, the HyperCore read precompiles and CoreWriter, all verified live by `contracts/script/probe.sh`. Deployed addresses are recorded in `contracts/deployments/hyperevm-mainnet-999.json`. There is no testnet deployment.
 
 ## References
 
