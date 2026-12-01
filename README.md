@@ -7,6 +7,8 @@ A non-custodial risk layer for Hyperliquid perp positions, on HyperEVM. Vexlon w
 
 Vexlon does not remove liquidation risk and promises no outcome. It is a tool. **Not audited yet.**
 
+Updates: [x.com/Vexlonxyz](https://x.com/Vexlonxyz)
+
 ## Mainnet status (probe result)
 
 `contracts/script/probe.sh` checks every mainnet dependency and writes [MAINNET_STATUS.md](MAINNET_STATUS.md). Last run on HyperEVM mainnet (999):

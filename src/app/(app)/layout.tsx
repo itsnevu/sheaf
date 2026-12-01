@@ -10,7 +10,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <Nav />
         <main id="main" className="wrap">{children}</main>
         <footer className="wrap foot rule-top">
-          <span>Vexlon is a risk layer: a tool that acts in stages under the rules you lock. It never holds funds, promises no outcome, and does not remove liquidation risk.</span>
+          <span>Vexlon is a risk layer: a tool that acts in stages under the rules you lock. It never holds funds, promises no outcome, and does not remove liquidation risk. <a href="https://x.com/Vexlonxyz" target="_blank" rel="noopener noreferrer">Follow on X</a></span>
         </footer>
       </div>
     </Providers>

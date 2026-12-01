@@ -36,6 +36,7 @@ export function SiteHeader({ current }: { current?: "docs" }) {
         </Link>
         <nav className="site-links" aria-label="Main">
           <Link className="link" href="/docs" aria-current={current === "docs" ? "page" : undefined}>Docs</Link>
+          <a className="link" href="https://x.com/Vexlonxyz" target="_blank" rel="noopener noreferrer">X</a>
           <Link className="pill" href="/dashboard">Open app</Link>
         </nav>
       </div>

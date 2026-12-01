@@ -125,6 +125,7 @@ export function SiteFooter() {
           <nav aria-label="Footer">
             <Link href="/docs">Docs</Link>
             <Link href="/dashboard">Open app</Link>
+            <a href="https://x.com/Vexlonxyz" target="_blank" rel="noopener noreferrer">X</a>
           </nav>
         </div>
       </div>
