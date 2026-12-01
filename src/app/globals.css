@@ -252,3 +252,9 @@ html, body { overflow-x: clip; }
 }
 html.reveal-on [data-reveal] { opacity: 0; translate: 0 56px; scale: .96; transition: opacity 1s cubic-bezier(.2,.7,.2,1), translate 1s cubic-bezier(.2,.7,.2,1), scale 1s cubic-bezier(.2,.7,.2,1); transition-delay: calc(var(--i, 0) * 180ms); }
 html.reveal-on [data-reveal].in { opacity: 1; translate: 0 0; scale: 1; }
+
+.ca-copy { margin-top: 18px; display: inline-flex; align-items: center; gap: 12px; padding: 10px 16px; border: 1px solid var(--ink); border-radius: 999px; background: var(--cream); color: var(--ink); font: inherit; cursor: pointer; max-width: 100%; }
+.ca-copy:hover { background: var(--ink); color: var(--cream); }
+.ca-copy code { font-family: var(--mono, ui-monospace, monospace); font-size: 14px; }
+.ca-label { font-weight: 600; letter-spacing: .06em; }
+.ca-state { font-size: 13px; opacity: .75; }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SiteHeader } from "@/components/landing/SiteHeader";
 import { SiteFooter } from "@/components/landing/SiteFooter";
+import { CopyCA } from "@/components/landing/CopyCA";
 import { GlyphField } from "@/components/landing/GlyphField";
 import { Parallax } from "@/components/landing/Parallax";
 import { Demo } from "@/components/landing/Demo";
@@ -27,6 +28,7 @@ export default function Landing() {
                 <Link className="pill" href="/dashboard">Connect wallet</Link>
                 <Link className="pill outline" href={DOCS}>Read the docs</Link>
               </div>
+              <CopyCA />
             </div>
             <div className="hero-mark">
               <div className="hero-mark-in" data-parallax="-0.14">
