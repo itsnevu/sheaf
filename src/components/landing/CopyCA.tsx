@@ -20,7 +20,7 @@ export function CopyCA() {
   return (
     <button type="button" className="ca-copy" onClick={copy} aria-label="Copy contract address">
       <span className="ca-label">CA</span>
-      <code>{CA.slice(0, 6)}...{CA.slice(-4)}</code>
+      <code>{CA}</code>
       <span className="ca-state" aria-live="polite">{done ? "Copied" : "Copy"}</span>
     </button>
   );

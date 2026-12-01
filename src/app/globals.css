@@ -258,3 +258,4 @@ html.reveal-on [data-reveal].in { opacity: 1; translate: 0 0; scale: 1; }
 .ca-copy code { font-family: var(--mono, ui-monospace, monospace); font-size: 14px; }
 .ca-label { font-weight: 600; letter-spacing: .06em; }
 .ca-state { font-size: 13px; opacity: .75; }
+.ca-copy code { overflow-wrap: anywhere; text-align: left; }
